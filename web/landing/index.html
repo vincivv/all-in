@@ -30,8 +30,7 @@
     <div class="hero-foot">
       <p class="lede">A Christmas Eve card game for the keys to Santa's workshop.</p>
       <a class="btn hot" href="/play">Take a chair</a>
-      <p class="hero-note">The Yeti, Krampus and Count Dracula are already seated.</p>
-    </div>
+          </div>
   </div>
   <a class="drip" href="#story" aria-label="Scroll to the story"><i></i><i></i><i></i></a>
 </header>
@@ -40,34 +39,29 @@
   <section class="built reveal" aria-label="What it is built with">
     <p class="tag">Built with</p>
     <ul>
-      <li><b>Grok Build agents</b><span>one for every opponent</span></li>
+      <li><b>Grok Build agents</b><span>one per opponent</span></li>
       <li><b>1Password</b><span>holds the keys and the cards</span></li>
-      <li><b>three.js</b><span>draws the room in your browser</span></li>
+      <li><b>Inworld</b><span>gives them voices</span></li>
     </ul>
   </section>
 
   <section class="story reveal" id="story">
-    <p class="tag">The story</p>
     <h2>Christmas Eve. The storm has shut the North Pole in.</h2>
-    <p>In the back room of the Frozen Antler, the elves sat down to one friendly game of cards.</p>
-    <p>By midnight they had lost five of the six enchanted keys that run Santa's workshop.</p>
-    <p class="punch">One key is left. One chair is empty. Dawn is at six.</p>
+    <p>The elves sat down to one friendly game of cards. By midnight they had lost five of Santa's six workshop keys.</p>
+    <p class="punch">One key left. One empty chair. Dawn at six.</p>
     <div class="clock" aria-hidden="true"><span>00:00</span><i></i><span>dawn 06:00</span></div>
   </section>
 
   <section class="cast" id="cast">
     <div class="head reveal">
-      <p class="tag">Across the table</p>
       <h2>Three old monsters and one small elf.</h2>
-      <p>Each of them wants something it will not say out loud. Finding out what is the game.</p>
     </div>
     <ul class="people">
       <li class="who reveal">
         <img src="/landing/yeti.jpg" width="560" height="700" loading="lazy" alt="The Yeti: a huge white shaggy creature with glowing blue eyes and a small Santa hat, leaning on the card table.">
         <div>
           <h3 class="c-yeti">The Yeti</h3>
-          <p>Enormous, shaggy and older than the mountain. Came down in the storm because the tavern had its lights on.</p>
-          <p class="talks">Short, blunt sentences. Calls itself Yeti.</p>
+          <p>Older than the mountain. Came in from the storm because the lights were on.</p>
           <blockquote>“Yeti stays. Lights brought Yeti in. Two coins keep him here.”</blockquote>
         </div>
       </li>
@@ -75,8 +69,7 @@
         <img src="/landing/krampus.jpg" width="540" height="675" loading="lazy" alt="Krampus: a dark horned figure with burning yellow eyes, sitting under the hanging lamp at the head of the table.">
         <div>
           <h3 class="c-krampus">Krampus</h3>
-          <p>Horned, ancient, and running this game. It was his deck the elves lost to.</p>
-          <p class="talks">Gravel, old proverbs and quiet threats. Never shouts.</p>
+          <p>Runs the game. It was his deck the elves lost to.</p>
           <blockquote>“Pride spends. Fear collects. Your oven cooks either way.”</blockquote>
         </div>
       </li>
@@ -84,73 +77,60 @@
         <img src="/landing/dracula.jpg" width="560" height="700" loading="lazy" alt="Count Dracula: a pale man in a black cape and a red Christmas jumper, holding out two cards beside a glowing blue key.">
         <div>
           <h3 class="c-dracula">Count Dracula</h3>
-          <p>Four hundred winters old, impeccably mannered, and stuck at the North Pole until the storm lifts.</p>
-          <p class="talks">Old-world courtesy. “My dear.” “How charming.”</p>
+          <p>Four hundred winters old. Stuck here until the storm lifts.</p>
           <blockquote>“Flattery, my dear Ace, is for the living. I require none.”</blockquote>
         </div>
       </li>
       <li class="who reveal">
         <img src="/landing/ace.jpg" width="424" height="530" loading="lazy" alt="Ace the elf, seen from behind in a green and red hat, holding a king and a jack at the card table.">
         <div>
-          <h3 class="c-ace">Ace <small>your helper</small></h3>
-          <p>A workshop elf, three feet tall, sent by Santa to win the keys back. Much sharper than he looks.</p>
-          <p class="talks">Bright, quick and cheeky.</p>
+          <h3 class="c-ace">Ace</h3>
+          <p>Santa's elf, sent to win the keys back.</p>
           <blockquote>“Twelve already, Krampus? Pride spends loud. That sleigh key still listening?”</blockquote>
         </div>
       </li>
     </ul>
-    <p class="fine reveal">The lines in quotes were said by the agents during one recorded night.</p>
   </section>
 
   <section class="how" id="how">
     <div class="row">
       <div class="copy reveal">
-        <p class="tag">The opponents</p>
         <h2>Every opponent is its own Grok agent.</h2>
-        <p>The Yeti, Krampus and Count Dracula are three separate Grok Build agents. Each one starts with no tools and an empty folder. It is told its own two cards and its chance of winning, and it decides the rest itself.</p>
-        <p>Nothing they say or do is scripted. The dealer is plain code: the rules, the pots and the odds.</p>
+        <p>No script. Each one sees only its own cards.</p>
       </div>
       <div class="panel agents reveal">
-        <h3>Who decides what</h3>
-        <div class="dealer"><b>The dealer</b><span>plain code · rules, pots, odds</span></div>
+        <div class="dealer"><b>The dealer</b><span>rules, pots, odds</span></div>
         <ul>
-          <li><b class="c-yeti">The Yeti</b><span>Grok agent</span><span>tools: none</span></li>
-          <li><b class="c-krampus">Krampus</b><span>Grok agent</span><span>tools: none</span></li>
-          <li><b class="c-dracula">Count Dracula</b><span>Grok agent</span><span>tools: none</span></li>
+          <li><b class="c-yeti">The Yeti</b><span>Grok agent</span></li>
+          <li><b class="c-krampus">Krampus</b><span>Grok agent</span></li>
+          <li><b class="c-dracula">Count Dracula</b><span>Grok agent</span></li>
         </ul>
-        <p class="cap">The dealer deals and keeps score. Every bet and every line comes from the agent in that seat.</p>
       </div>
     </div>
 
     <div class="row flip">
       <div class="copy reveal">
-        <p class="tag">Table talk</p>
         <h2>What you say changes how they play.</h2>
-        <p>Say a line to the table, or to one of them. The agent answers with how it feels and how far on tilt it is, from 0 (calm) to 100 (reckless), and carries that into its next move.</p>
-        <p>Needle one and it may shove. Give one what it wants and it may hand a key back.</p>
+        <p>Needle one and it may shove. Charm one and it may hand a key back.</p>
       </div>
       <div class="panel mood reveal">
-        <h3>Recorded night · hand 1</h3>
         <p class="line"><b class="c-krampus">Krampus</b> to the Yeti: “Lights bought you in. Chains buy you out.”</p>
         <div class="meter">
           <div class="meter-top"><b class="c-yeti">The Yeti</b><span class="feel"><i>steady</i><i>needled</i></span></div>
           <div class="tilt"><i></i></div>
-          <div class="meter-scale"><span>0 calm</span><span>tilt 10 → 32</span><span>reckless 100</span></div>
+          <div class="meter-scale"><span>calm</span><span></span><span>reckless</span></div>
         </div>
         <p class="line"><b class="c-yeti">The Yeti</b>: “Yeti knows no chains. Take the coins. Take nothing else.”</p>
-        <p class="move"><span class="chip">All in</span>The Yeti pushes every coin to the middle.</p>
+        <p class="move"><span class="chip">All in</span></p>
       </div>
     </div>
 
     <div class="row">
       <div class="copy reveal">
-        <p class="tag">The keys and the cards</p>
         <h2>The six keys are real 1Password items.</h2>
-        <p>Every player has a vault. A key is an item whose value is made inside 1Password and never read by the game. A player who loses every coin pays with a key, and the item moves to the winner's vault.</p>
-        <p>The cards are sealed the same way. Your two cards go into your vault and theirs into theirs, and an agent's prompt is built only from what its own vault returns. No agent ever holds another player's cards.</p>
+        <p>Every player has a vault. Lose all your coins and a key moves to the winner's vault.</p>
       </div>
       <div class="panel vaults reveal">
-        <h3>1Password · how the night starts</h3>
         <ul>
           <li>
             <div class="v-top"><span><code>allin-workshop</code><em>you</em></span><span class="hand"><i class="pc">K<b>♠</b></i><i class="pc red">J<b>♥</b></i></span></div>
@@ -168,27 +148,20 @@
             <div class="v-top"><span><code>allin-dracula</code><em>Count Dracula</em></span><span class="hand"><i class="pc back"></i><i class="pc back"></i></span></div>
             <div class="v-keys"><span><i class="lamp"></i>chimney map</span></div>
           </li>
-          <li>
-            <div class="v-top"><span><code>allin-dealer</code><em>the dealer</em></span><span class="hand deck">the deck</span></div>
-          </li>
         </ul>
-        <p class="cap">A lit lamp is a key that is home. Every key that comes home switches one workshop machine back on.</p>
       </div>
     </div>
 
     <div class="row flip">
       <div class="copy reveal">
-        <p class="tag">Two ways to play</p>
         <h2>Take the chair, or send Ace.</h2>
         <ul class="modes">
-          <li><h3>Take the chair</h3><p>Play the hands yourself and talk to them.</p></li>
-          <li><h3>Send your helper</h3><p>Brief Ace the elf. He plays and talks; you approve the big bets.</p></li>
+          <li><h3>Take the chair</h3><p>Play and talk yourself.</p></li>
+          <li><h3>Send Ace</h3><p>Brief him. He plays; you approve the big bets.</p></li>
         </ul>
-        <p class="fine">A night is 6, 12 or 20 hands. It starts at midnight and ends at dawn.</p>
       </div>
       <figure class="shot reveal">
-        <img src="/landing/table.jpg" width="800" height="500" loading="lazy" alt="The game screen: the table and the three opponents, with your two cards, the bet buttons, the table talk and the workshop keys in panels around the edge.">
-        <figcaption>The game screen. This shot was taken with stand-ins in place of Grok and 1Password, and the screen says so. It always does.</figcaption>
+        <img src="/landing/table.jpg" width="800" height="500" loading="lazy" alt="The game screen: the table and the three opponents, with your two cards and the bet buttons.">
       </figure>
     </div>
   </section>
@@ -196,34 +169,25 @@
   <section class="night" id="night">
     <div class="row">
     <div class="copy reveal">
-      <p class="tag">From a recorded night</p>
       <h2>They wrote their own lines.</h2>
-      <p>We wrote who they are. Every line here was said by the agents during one recorded night, with Ace in the chair.</p>
+      <p>From one night at the table.</p>
     </div>
     <div class="panel log reveal">
-      <h3>Table talk</h3>
       <p><b class="c-ace">Ace</b> to Krampus: “Krampus, that sleigh key rattles loud for a fellow still peeking from the small blind.”</p>
       <p><b class="c-krampus">Krampus</b> to Ace: “Keys rattle for those who still fear dark, Ace. Keep talking.”</p>
-      <p><b class="c-dracula">Count Dracula</b> to the Yeti: “Patience, my dear. The night is long; doors open slowly.”</p>
-      <p><b class="c-yeti">The Yeti</b> to Count Dracula: “Night is long. Yeti can wait with you.”</p>
       <p><b class="c-krampus">Krampus</b> to Count Dracula: “Patience bought you a pot. Chains buy the next one.”</p>
       <p><b class="c-dracula">Count Dracula</b> to Krampus: “Chains, my dear? How charming. I have worn older ones.”</p>
-      <p><b class="c-krampus">Krampus</b>: “Older chains still rattle. Yours will too.”</p>
       <p><b class="c-yeti">The Yeti</b>: “Dawn comes. Yeti does not leave quiet.”</p>
-      <p class="thought"><b class="c-ace">Ace</b>, to himself: “Trash four-two, thirteen percent. Call needs forty. Fold clean. Start probing Krampus for the sleigh key.”</p>
     </div>
     </div>
-    <p class="after reveal">That night dawn came with no keys home. Your turn.</p>
   </section>
 
   <section class="join" id="join">
-    <p class="tag">Join the table</p>
     <h2>Scan to take a chair</h2>
     <div class="qr-card"><canvas id="qr" width="264" height="264" role="img" aria-label="QR code that opens the game"></canvas></div>
     <p class="addr"><a id="play-url" href="/play">/play</a></p>
-    <p class="fine" id="local-note" hidden>This page is open on this computer's own address, so the code only works here. Open the public address to get a code phones can scan.</p>
+    <p class="fine" id="local-note" hidden>Open the public address to get a code phones can scan.</p>
     <a class="btn hot" href="/play">Take a chair</a>
-    <p class="fine">Already on your phone? Use the button.</p>
   </section>
 </main>
 
