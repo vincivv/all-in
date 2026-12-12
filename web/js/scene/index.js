@@ -213,6 +213,19 @@ export async function createScene(canvas, opts = {}) {
     activeLight.intensity = damp(activeLight.intensity, on ? 2.4 : 0, 5, dt);
   }
 
+  function step(dt) {
+    S.time += dt;
+    const t = S.time;
+    tweens.update(dt);
+    room.update(t, dt);
+    updateLook(t);
+    for (const a of S.actors) if (a) a.update(t, dt);
+    coins.update(t, dt);
+    keys.update(t, dt);
+    updateCamera(t, dt);
+    updateActiveLight(dt);
+  }
+
   let last = performance.now();
   let raf = 0;
   function frame(now) {
@@ -220,19 +233,11 @@ export async function createScene(canvas, opts = {}) {
     raf = requestAnimationFrame(frame);
     const raw = (now - last) / 1000;
     last = now;
-    const dt = Math.min(0.05, Math.max(0, raw));
+    const dt = Math.min(0.25, Math.max(0, raw));
     if (raw > 0) S.fps = lerp(S.fps, 1 / raw, 0.05);
-    S.time += dt;
-    const t = S.time;
     try {
-      tweens.update(dt);
-      room.update(t, dt);
-      updateLook(t);
-      for (const a of S.actors) if (a) a.update(t, dt);
-      coins.update(t, dt);
-      keys.update(t, dt);
-      updateCamera(t, dt);
-      updateActiveLight(dt);
+      step(dt);
+      const t = S.time;
       S.calls = renderer.info.render.calls;
       S.tris = renderer.info.render.triangles;
       renderer.info.reset();
@@ -391,7 +396,24 @@ export async function createScene(canvas, opts = {}) {
     }),
     resize: safe('resize', resize),
     stats: () => ({ fps: Math.round(S.fps), calls: S.calls || 0, triangles: S.tris || 0 }),
-    _debug: { S, cards, coins, keys, camera, scene, renderer, post, room, tweens },
+    _debug: {
+      S, cards, coins, keys, camera, scene, renderer, post, room, tweens,
+      // run the clock forward by hand (the test page uses this when the tab is throttled)
+      advance(seconds) {
+        for (let k = Math.ceil(seconds * 60); k > 0; k--) step(1 / 60);
+      },
+      // average cost of one full frame in milliseconds, with the GPU flushed
+      bench(frames = 60) {
+        const gl = renderer.getContext();
+        const t0 = performance.now();
+        for (let k = 0; k < frames; k++) {
+          step(1 / 60);
+          post.render(scene, camera, S.time);
+          gl.finish();
+        }
+        return (performance.now() - t0) / frames;
+      },
+    },
 
     dispose() {
       if (S.disposed) return;

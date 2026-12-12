@@ -81,12 +81,17 @@ class OpError(RuntimeError):
     pass
 
 
-async def op(*args, timeout=40):
-    """Run one `op` command and return what it printed."""
+async def op(*args, timeout=40, stdin=None):
+    """Run one `op` command and return what it printed.
+
+    `stdin` text is piped in (used for item templates, so values never appear in the process
+    list). Without it stdin is closed off, because `op item edit` reads a template from any pipe.
+    """
     process = await asyncio.create_subprocess_exec(
-        "op", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        "op", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL)
     try:
-        out, err = await asyncio.wait_for(process.communicate(), timeout)
+        out, err = await asyncio.wait_for(process.communicate(stdin.encode() if stdin is not None else None), timeout)
     except asyncio.TimeoutError:
         process.kill()
         raise OpError(f"op {args[0]} {args[1] if len(args) > 1 else ''} timed out")
@@ -121,6 +126,8 @@ class OnePasswordVault(MemoryVault):
         super().__init__(on_event)
         self.seal_cards = seal_cards
         self.failed = 0
+        self.templates = {}     # (owner, title) -> the item as 1Password describes it
+        self.piped = None       # True once sealing through stdin has worked, False once it has not
 
     async def _run(self, text, *args):
         started = time.time()
@@ -176,15 +183,38 @@ class OnePasswordVault(MemoryVault):
         except OpError:
             pass   # the mirror already moved it; the feed shows the failure
 
+    async def _seal(self, owner, title, cards):
+        """Write cards into an item. Piped in where possible, so they never show in the process list."""
+        vault, value = VAULT_NAME[owner], " ".join(cards)
+        if self.piped is not False:
+            try:
+                item = self.templates.get((owner, title))
+                if item is None:
+                    item = json.loads(await op("item", "get", title, "--vault", vault, "--format", "json"))
+                    self.templates[(owner, title)] = item
+                fields = [field for field in item.get("fields", []) if field.get("id") == "password"]
+                if not fields:
+                    raise OpError("item has no password field")
+                fields[0]["value"] = value
+                await op("item", "edit", title, "--vault", vault, stdin=json.dumps(item))
+                self.piped = True
+                return
+            except (OpError, ValueError) as problem:
+                self.templates.pop((owner, title), None)
+                if self.piped:
+                    raise OpError(str(problem))
+                self.piped = False
+        await op("item", "edit", title, "--vault", vault, "password=" + value)
+
     async def seal_hand(self, owner, cards):
         await super().seal_hand(owner, cards)
         if self.seal_cards:
-            await op("item", "edit", "hand", "--vault", VAULT_NAME[owner], "password=" + " ".join(cards))
+            await self._seal(owner, "hand", cards)
 
     async def seal_deck(self, cards):
         await super().seal_deck(cards)
         if self.seal_cards:
-            await op("item", "edit", "deck", "--vault", VAULT_NAME["dealer"], "password=" + " ".join(cards))
+            await self._seal("dealer", "deck", cards)
 
     async def seal_all(self, hands, deck):
         started = time.time()
@@ -244,6 +274,11 @@ async def _check():
     await vault.seal_all({"yeti": ["Ks", "Jh"]}, ["2c", "3d"])
     cards = await vault.read_hand("yeti")
     print(f"  read back: {cards} {'(ok)' if cards == ['Ks', 'Jh'] else '(MISMATCH)'}")
+    print("  sealed through a pipe (not visible in the process list)" if vault.piped
+          else "  NOTE: piping was refused, so cards were passed as command arguments")
+    await vault.seal_all({"yeti": ["2h", "7d"]}, ["4c", "5d"])
+    again = await vault.read_hand("yeti")
+    print(f"  second hand read back: {again} {'(ok)' if again == ['2h', '7d'] else '(MISMATCH)'}")
     print("Moving a key and moving it back:")
     await vault.move("chimney_map", "dracula", "hero")
     print("  1Password now says:", await vault.real_holders())

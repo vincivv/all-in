@@ -1,5 +1,6 @@
 // Small helpers shared by the scene modules.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const TABLE_Y = 0.8;      // height of the felt
 export const TABLE_R = 1.2;      // radius of the felt
@@ -102,4 +103,41 @@ export function tablePoint(i, out, side = 0, up = 0) {
 export function seatYaw(i) {
   const d = SEAT_DIRS[i];
   return Math.atan2(d.x, d.z);
+}
+
+// Fold the plain meshes directly under a group into one mesh per material, to cut draw calls.
+// Anything animated on its own is marked userData.keep and left alone.
+export function mergeMeshes(group) {
+  const buckets = new Map();
+  for (const child of group.children.slice()) {
+    if (!child.isMesh || child.isInstancedMesh || Array.isArray(child.material) || child.children.length || child.userData.keep) continue;
+    const key = child.material.uuid + (child.castShadow ? 'c' : '-') + (child.receiveShadow ? 'r' : '-');
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(child);
+  }
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const geos = [];
+    for (const m of list) {
+      m.updateMatrix();
+      let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      geo.applyMatrix4(m.matrix);
+      for (const name of Object.keys(geo.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+      geos.push(geo);
+    }
+    let merged = null;
+    try { merged = mergeGeometries(geos, false); } catch (e) { merged = null; }
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, list[0].material);
+    mesh.castShadow = list[0].castShadow;
+    mesh.receiveShadow = list[0].receiveShadow;
+    for (const m of list) group.remove(m);
+    group.add(mesh);
+  }
+}
+
+export function mergeTree(root) {
+  const groups = [];
+  root.traverse((o) => { if (o.isGroup || o === root) groups.push(o); });
+  for (const g of groups) mergeMeshes(g);
 }

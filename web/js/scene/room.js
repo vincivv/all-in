@@ -1,7 +1,7 @@
 // The back room of the tavern: walls, table, hanging lamp, window, fireplace,
 // Christmas bulbs, a scrawny tree, and every light in the place.
 import * as THREE from 'three';
-import { TABLE_Y, TABLE_R, mulberry, wobble, lerp, clamp } from './util.js';
+import { TABLE_Y, TABLE_R, mulberry, wobble, lerp, clamp, mergeMeshes } from './util.js';
 import {
   woodTexture, stoneTexture, feltTexture, frostTexture, skyTexture, glowTexture, clockTexture,
 } from './textures.js';
@@ -225,6 +225,7 @@ export function createRoom(scene) {
   const flames = [];
   for (let i = 0; i < 2; i++) {
     const f = put(new THREE.ConeGeometry(0.06, 0.24, 5), flameMat, FX - 0.52 + i * 1.02, 0.78, BACK_Z + 0.27, g, false);
+    f.userData.keep = true;
     flames.push(f);
   }
   const fireLight = new THREE.PointLight(0xff5a1e, 9, 6.5, 1.7);
@@ -379,6 +380,18 @@ export function createRoom(scene) {
   const bounce = new THREE.PointLight(0xe6dcae, 2.6, 4.6, 1.5);
   bounce.position.set(0, TABLE_Y + 0.22, 0);
   g.add(bounce);
+
+  // an ember-coloured rim on whoever sits across the table, so their outline reads
+  const rimLight = new THREE.SpotLight(0xff6428, 16, 5, 0.6, 0.9, 1.4);
+  rimLight.position.set(0, 2.85, -2.75);
+  const rimTarget = new THREE.Object3D();
+  rimTarget.position.set(0, 1.55, -1.75);
+  g.add(rimLight, rimTarget);
+  rimLight.target = rimTarget;
+
+  mergeMeshes(g);
+  mergeMeshes(tree);
+  mergeMeshes(lamp);
 
   // ---------------------------------------------------------------- behaviour
   const swing = { x: 0, z: 0, vx: 0, vz: 0 };

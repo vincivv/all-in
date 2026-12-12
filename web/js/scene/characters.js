@@ -1,7 +1,7 @@
 // The four people at the table, built from primitives, and the code that keeps them alive:
 // breathing, blinking, looking around, talking, losing their temper.
 import * as THREE from 'three';
-import { TABLE_Y, mulberry, hash3, wobble, damp, clamp } from './util.js';
+import { TABLE_Y, mulberry, hash3, wobble, damp, clamp, mergeTree } from './util.js';
 import { glowTexture, jumperTexture } from './textures.js';
 
 let GLOW = null;
@@ -237,6 +237,7 @@ function buildKrampus() {
     const a = Math.PI + da;
     const k = (1 - Math.cos(a)) / 2;
     const b = add(chest, new THREE.IcosahedronGeometry(0.055, 1), gold, [0.31 * Math.sin(a), 0.94 - 0.44 * k - 0.075, -0.14 + 0.47 * k + 0.02]);
+    b.userData.keep = true;
     bells.push(b);
   }
 
@@ -248,10 +249,9 @@ function buildKrampus() {
   const twigMat = fur(0xcfc6ac);
   for (let i = 0; i < 11; i++) {
     const h = 0.55 + rnd() * 0.3;
-    const tw = new THREE.Group();
-    tw.rotation.set((rnd() - 0.5) * 0.34, 0, (rnd() - 0.5) * 0.34);
-    birch.add(tw);
-    add(tw, new THREE.CylinderGeometry(0.004, 0.012, h, 4), twigMat, [(rnd() - 0.5) * 0.04, h / 2, (rnd() - 0.5) * 0.04]);
+    const bx = (rnd() - 0.5) * 0.04;
+    const bz = (rnd() - 0.5) * 0.04;
+    limb(birch, [bx, 0, bz], [bx + (rnd() - 0.5) * 0.34 * h, h, bz + (rnd() - 0.5) * 0.34 * h], 0.012, 0.004, twigMat, 4);
   }
   add(birch, new THREE.TorusGeometry(0.035, 0.014, 4, 7), fur(0xa3161c), [0, 0.12, 0], [Math.PI / 2, 0, 0]);
 
@@ -286,6 +286,7 @@ function buildKrampus() {
   add(jaw, new THREE.ConeGeometry(0.012, 0.05, 4), bone, [-0.035, -0.0, 0.17]);
   add(jaw, new THREE.ConeGeometry(0.012, 0.05, 4), bone, [0.035, -0.0, 0.17]);
   const tongue = add(jaw, new THREE.BoxGeometry(0.045, 0.016, 0.2), new THREE.MeshStandardMaterial({ color: 0xa3141c, emissive: 0x3a0508, roughness: 0.5, flatShading: true }), [0.012, -0.09, 0.2], [1.15, 0, 0.1]);
+  tongue.userData.keep = true;
 
   const arm = (side) => {
     const g = new THREE.Group();
@@ -493,6 +494,7 @@ function buildElf() {
   head.add(tip);
   add(tip, new THREE.ConeGeometry(0.075, 0.3, 8), greenD, [0, 0.14, 0]);
   const bell = add(tip, new THREE.IcosahedronGeometry(0.04, 1), bellMat, [0, 0.31, 0]);
+  bell.userData.keep = true;
   const jaw = new THREE.Group();
   head.add(jaw);
 
@@ -529,7 +531,10 @@ const BUILDERS = { yeti: buildYeti, krampus: buildKrampus, dracula: buildDracula
 
 export function buildCharacter(kind) {
   const b = BUILDERS[kind];
-  return b ? b() : null;
+  if (!b) return null;
+  const rig = b();
+  mergeTree(rig.root);
+  return rig;
 }
 
 // ------------------------------------------------------------------ animation

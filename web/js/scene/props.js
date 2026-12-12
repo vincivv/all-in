@@ -1,7 +1,7 @@
 // Things on the table: cards, chocolate coins, the dealer button and the six enchanted keys.
 import * as THREE from 'three';
 import {
-  TABLE_Y, SEAT_DIRS, seatRight, tablePoint, seatYaw, ease, lerp, clamp, damp, hash3,
+  TABLE_Y, SEAT_DIRS, seatRight, tablePoint, seatYaw, ease, lerp, clamp, damp, hash3, mergeMeshes,
 } from './util.js';
 import { cardFaceTexture, cardBackTexture, buttonTexture, glowTexture } from './textures.js';
 
@@ -25,7 +25,15 @@ export class Cards {
   constructor(parent, tweens) {
     this.parent = parent;
     this.tw = tweens;
+    // one draw group each for the face, the back and the four edges
     this.geo = new THREE.BoxGeometry(CARD_W, CARD_T, CARD_H);
+    const src = Array.from(this.geo.index.array);
+    const face = (n) => src.slice(n * 6, n * 6 + 6);
+    this.geo.setIndex([...face(2), ...face(3), ...face(0), ...face(1), ...face(4), ...face(5)]);
+    this.geo.clearGroups();
+    this.geo.addGroup(0, 6, 0);
+    this.geo.addGroup(6, 6, 1);
+    this.geo.addGroup(12, 24, 2);
     const back = cardBackTexture();
     this.edge = new THREE.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.9 });
     this.back = new THREE.MeshStandardMaterial({ map: back, roughness: 0.8, emissive: 0xffffff, emissiveMap: back, emissiveIntensity: 0.14 });
@@ -33,7 +41,14 @@ export class Cards {
     this.hole = [null, null, null, null];
     this.board = [];
     this.uid = 0;
-    this.deck = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, 0.05, CARD_H), [this.edge, this.edge, this.back, this.edge, this.edge, this.edge]);
+    const deckGeo = new THREE.BoxGeometry(CARD_W, 0.05, CARD_H);
+    const dsrc = Array.from(deckGeo.index.array);
+    const dface = (n) => dsrc.slice(n * 6, n * 6 + 6);
+    deckGeo.setIndex([...dface(2), ...dface(3), ...dface(0), ...dface(1), ...dface(4), ...dface(5)]);
+    deckGeo.clearGroups();
+    deckGeo.addGroup(0, 6, 0);
+    deckGeo.addGroup(6, 30, 1);
+    this.deck = new THREE.Mesh(deckGeo, [this.back, this.edge]);
     this.deck.position.copy(DECK_POS).y += 0.025;
     this.deck.rotation.y = 0.35;
     this.deck.castShadow = true;
@@ -56,8 +71,8 @@ export class Cards {
   }
 
   make(code) {
-    const mesh = new THREE.Mesh(this.geo, [this.edge, this.edge, this.face(code), this.back, this.edge, this.edge]);
-    mesh.castShadow = true;
+    const mesh = new THREE.Mesh(this.geo, [this.face(code), this.back, this.edge]);
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.position.copy(this.deckTop);
     mesh.rotation.set(0, this.deck.rotation.y, Math.PI);
@@ -68,7 +83,7 @@ export class Cards {
   setCode(card, code) {
     if (!validCode(code)) return;
     card.code = normCode(code);
-    card.mesh.material[2] = this.face(code);
+    card.mesh.material[0] = this.face(code);
   }
 
   kill(card) {
@@ -471,6 +486,7 @@ function buildKey(hex, style, glowTex) {
   put(new THREE.BoxGeometry(0.036 + (style % 3) * 0.008, 0.02, 0.013), 0.026, -0.115, 0);
   if (style % 2) put(new THREE.BoxGeometry(0.02, 0.016, 0.013), 0.02, -0.085, 0);
   put(new THREE.ConeGeometry(0.013, 0.03, 6), 0, -0.195, 0, Math.PI, 0, 0);
+  mergeMeshes(g);
 
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTex, color: hex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55, fog: false,

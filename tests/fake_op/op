@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""A pretend `op` for tests: the handful of commands the game uses, kept in one JSON file.
+
+It checks the game's own logic (which vaults, which items, which order). It does not prove
+anything about the real 1Password CLI; `python3 -m server.vault check` does that.
+"""
+import json
+import os
+import secrets
+import sys
+
+STORE = os.environ["FAKE_OP_STORE"]
+state = json.load(open(STORE)) if os.path.exists(STORE) else {"vaults": {}, "argv": []}
+args = sys.argv[1:]
+state["argv"].append(args)
+
+
+def save():
+    json.dump(state, open(STORE, "w"))
+
+
+def flag(name, default=None):
+    return args[args.index(name) + 1] if name in args else default
+
+
+def fail(text):
+    save()
+    sys.stderr.write(f"[ERROR] {text}\n")
+    sys.exit(1)
+
+
+def item_json(vault, title):
+    return {"id": title + "-id", "title": title, "category": "PASSWORD", "vault": {"name": vault},
+            "fields": [{"id": "password", "type": "CONCEALED", "label": "password", "value": state["vaults"][vault][title]},
+                       {"id": "notesPlain", "type": "STRING", "label": "notesPlain"}]}
+
+
+if args[:2] == ["vault", "list"]:
+    print(json.dumps([{"id": name + "-id", "name": name} for name in state["vaults"]]))
+elif args[:2] == ["vault", "create"]:
+    if args[2] in state["vaults"]:
+        fail("vault exists")
+    state["vaults"][args[2]] = {}
+elif args[:2] == ["item", "list"]:
+    vault = flag("--vault")
+    if vault not in state["vaults"]:
+        fail(f'"{vault}" isn\'t a vault in this account')
+    print(json.dumps([{"id": title + "-id", "title": title} for title in state["vaults"][vault]]))
+elif args[:2] == ["item", "create"]:
+    vault, title = flag("--vault"), flag("--title")
+    value = next((a.split("=", 1)[1] for a in args if a.startswith("password=")), None)
+    if any(a.startswith("--generate-password") for a in args):
+        value = secrets.token_hex(16)
+    state["vaults"][vault][title] = value
+elif args[:2] == ["item", "get"]:
+    vault, title = flag("--vault"), args[2]
+    if title not in state["vaults"].get(vault, {}):
+        fail(f'"{title}" isn\'t an item in the "{vault}" vault')
+    print(json.dumps(item_json(vault, title)))
+elif args[:2] == ["item", "edit"]:
+    vault, title = flag("--vault"), args[2]
+    if title not in state["vaults"].get(vault, {}):
+        fail(f'"{title}" isn\'t an item in the "{vault}" vault')
+    assigned = next((a.split("=", 1)[1] for a in args if a.startswith("password=")), None)
+    if assigned is None:
+        if os.environ.get("FAKE_OP_NO_PIPE"):
+            fail("piped input is not supported here")
+        template = json.loads(sys.stdin.read())
+        assigned = next(field["value"] for field in template["fields"] if field["id"] == "password")
+    state["vaults"][vault][title] = assigned
+elif args[:2] == ["item", "move"]:
+    source, target, title = flag("--current-vault"), flag("--destination-vault"), args[2]
+    if title not in state["vaults"].get(source, {}):
+        fail(f'"{title}" isn\'t an item in the "{source}" vault')
+    state["vaults"][target][title] = state["vaults"][source].pop(title)
+elif args[:1] == ["read"]:
+    _, _, vault, title, _field = args[1].split("/")
+    if title not in state["vaults"].get(vault, {}):
+        fail("could not read secret")
+    print(state["vaults"][vault][title])
+else:
+    fail("unknown command " + " ".join(args[:2]))
+save()
