@@ -80,7 +80,7 @@ function flatScene() {
 async function loadScene() {
   try {
     const module = await import('./scene/index.js');
-    const made = await module.createScene($('#stage'), {});
+    const made = await module.createScene($('#stage'), { insets: { top: Math.round(100 * hudZoom), bottom: Math.round(200 * hudZoom) } });
     return new Proxy(made, {   // a scene error must never stop the game
       get(target, name) {
         const value = target[name];
@@ -114,20 +114,25 @@ function buildPlates() {
     plates[id] = { plate, bubble, tag, coins: top.lastChild, tilt: tilt.firstChild, feel: mood.lastChild, did: tag.children[2], keys: tag.children[3], shown: tag.children[4], timer: null };
   }
 }
-function placePlates() {
+let hudZoom = 1;
+function fitHud() {     // keep the 1360 x 800 layout and scale it down in a small window
+  hudZoom = Math.max(0.42, Math.min(1, innerWidth / 1360, innerHeight / 800));
+  document.documentElement.style.setProperty('--z', hudZoom.toFixed(3));
+}
+function placePlates() {     // all sums in screen pixels; the HUD's own pixels are hudZoom times smaller
   const blocks = ['#clock', '#workshop', '#board-panel'].map((selector) => $(selector).getBoundingClientRect());
   for (const id of VILLAINS) {
     const entry = plates[id];
     if (!entry) continue;
     const spot = scene.screenPos(id) || flatScene().screenPos(id);
     entry.plate.classList.toggle('gone', spot.visible === false);
-    const half = entry.tag.offsetWidth / 2 + 8, tall = entry.tag.offsetHeight + 10;
+    const half = entry.tag.offsetWidth * hudZoom / 2 + 8, tall = entry.tag.offsetHeight * hudZoom + 10;
     const x = Math.max(half, Math.min(innerWidth - half, spot.x));
     let y = Math.max(tall + 8, Math.min(innerHeight * 0.62, spot.y));
     for (const block of blocks) {
       if (x + half > block.left && x - half < block.right && y - tall < block.bottom + 6) y = block.bottom + tall + 6;
     }
-    entry.plate.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    entry.plate.style.transform = `translate(${Math.round(x / hudZoom)}px, ${Math.round(y / hudZoom)}px)`;
   }
   requestAnimationFrame(placePlates);
 }
@@ -539,7 +544,7 @@ function wire() {
     if (key === 'r' && options.includes('raise')) act('raise');
     if (key === 'a' && options.includes('allin')) act('allin');
   });
-  window.addEventListener('resize', () => scene.resize());
+  window.addEventListener('resize', () => { fitHud(); scene.resize(); });
 }
 function setMode(mode) {
   state.mode = mode;
@@ -564,4 +569,5 @@ connect();
 requestAnimationFrame(placePlates);
 tellStory().catch(() => $('#choices').classList.remove('hidden'));
 listRuns().catch(() => {});
+fitHud();
 loadScene().then((made) => { scene = made; window.__scene = made; if (Object.keys(state.seats).length) scene.setSeats(Object.values(state.seats).map((seat) => ({ id: seat.id, name: seat.name, kind: seat.kind }))); });

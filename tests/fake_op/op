@@ -72,8 +72,11 @@ elif args[:2] == ["item", "edit"]:
     if assigned is None:
         if os.environ.get("FAKE_OP_NO_PIPE"):
             fail("piped input is not supported here")
-        template = json.loads(sys.stdin.read())
-        assigned = next(field["value"] for field in template["fields"] if field["id"] == "password")
+        if os.environ.get("FAKE_OP_IGNORE_PIPE"):      # the real CLI when stdin is a socket: saves, changes nothing
+            assigned = state["vaults"][vault][title]
+        else:
+            template = json.loads(sys.stdin.read())
+            assigned = next(field["value"] for field in template["fields"] if field["id"] == "password")
     state["vaults"][vault][title] = assigned
 elif args[:2] == ["item", "move"]:
     source, target, title = flag("--current-vault"), flag("--destination-vault"), args[2]

@@ -15,11 +15,13 @@ class OnePassword(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.store = os.path.join(self.folder.name, "store.json")
-        self.old = {name: os.environ.get(name) for name in ("PATH", "FAKE_OP_STORE", "FAKE_OP_NO_PIPE", "FAKE_OP_FLAKY")}
+        self.old = {name: os.environ.get(name) for name in ("PATH", "FAKE_OP_STORE", "FAKE_OP_NO_PIPE", "FAKE_OP_FLAKY", "FAKE_OP_IGNORE_PIPE")}
         os.environ["PATH"] = os.path.join(HERE, "fake_op") + os.pathsep + os.environ["PATH"]
         os.environ["FAKE_OP_STORE"] = self.store
         os.environ.pop("FAKE_OP_NO_PIPE", None)
+        OnePasswordVault.forget()
         os.environ.pop("FAKE_OP_FLAKY", None)
+        os.environ.pop("FAKE_OP_IGNORE_PIPE", None)
 
     def tearDown(self):
         for name, value in self.old.items():
@@ -112,6 +114,36 @@ class OnePassword(unittest.TestCase):
             self.assertEqual(await vault.read_hand("hero"), ["As", "Kd"])
             self.assertEqual(vault.failed, 1)                       # and the feed says so
         asyncio.run(night())
+
+    def test_a_pipe_that_is_silently_ignored_is_caught(self):
+        os.environ["FAKE_OP_IGNORE_PIPE"] = "1"         # found live: under uvloop the CLI saved and changed nothing
+
+        async def night():
+            vault = OnePasswordVault()
+            await vault.reset()
+            hands = {"hero": ["As", "Kd"], "yeti": ["2c", "7h"], "krampus": ["9s", "9d"], "dracula": ["Qh", "Jh"]}
+            await vault.seal_all(hands, ["4c", "5d"])
+            self.assertIs(vault.piped, False)
+            for owner, cards in hands.items():
+                self.assertEqual(await vault.read_hand(owner), cards)
+            self.assertEqual(vault.failed, 0)
+            self.assertEqual(self.stored()["vaults"][VAULT_NAME["yeti"]]["hand"], "2c 7h")
+        asyncio.run(night())
+
+    def test_piping_works_on_uvloop_too(self):
+        try:
+            import uvloop
+        except ImportError:
+            self.skipTest("uvloop is not installed")
+
+        async def night():
+            vault = OnePasswordVault()
+            await vault.reset()
+            await vault.seal_all({"hero": ["As", "Kd"]}, ["4c"])
+            self.assertTrue(vault.piped)
+            self.assertEqual(await vault.read_hand("hero"), ["As", "Kd"])
+            self.assertEqual(vault.failed, 0)
+        uvloop.run(night())
 
     def test_key_values_are_made_inside_the_vault(self):
         async def night():

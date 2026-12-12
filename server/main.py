@@ -23,6 +23,8 @@ WEB = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
 app = FastAPI(title="All In")
 brain = Brain()
 vault_state = {"ready": False, "detail": "checking"}
+table = {"now": None}            # the night that currently owns the vaults
+starting = asyncio.Lock()
 
 
 # -- the door ------------------------------------------------------------------------------
@@ -133,6 +135,14 @@ async def table_socket(socket: WebSocket):
     night, task = None, None
     lock = asyncio.Lock()
 
+    async def stop(old, why=""):
+        """Stop a night and wait until it has really stopped, so its vault writes cannot land later."""
+        if old and not old["task"].done():
+            old["task"].cancel()
+            await asyncio.gather(old["task"], return_exceptions=True)
+            if why:
+                await old["send"]({"type": "error", "text": why})
+
     async def send(event):
         async with lock:
             try:
@@ -141,6 +151,7 @@ async def table_socket(socket: WebSocket):
                 pass
 
     async def vault_feed(event):
+        print(f"vault {'ok  ' if event.get('ok', True) else 'FAIL'} {event.get('text', '')} ({event.get('ms')} ms)", flush=True)
         await send({"type": "vault", **event})
 
     await send({"type": "hello", **status()})
@@ -148,8 +159,11 @@ async def table_socket(socket: WebSocket):
         while True:
             message = await socket.receive_json()
             if message.get("type") == "start":
-                if task:
-                    task.cancel()
+                # The vaults hold one table. A new night, from this tab or any other, ends the one running.
+                async with starting:
+                    mine = table.get("now")
+                    table["now"] = None
+                    await stop(mine, "" if mine and mine["send"] is send else "Another tab started a night; this table has stopped.")
                 vault, why = await make_vault(vault_feed, os.environ.get("ALLIN_VAULT", "auto"),
                                               seal_cards=os.environ.get("ALLIN_SEAL_CARDS", "1") != "0")
                 vault_state.update(ready=vault.kind == "1password", detail=why)
@@ -159,6 +173,7 @@ async def table_socket(socket: WebSocket):
                               ask_all_in=bool(message.get("ask_all_in", True)),
                               pace=float(message.get("pace", 1.0)))
                 task = asyncio.create_task(night.run())
+                table["now"] = {"task": task, "send": send}
             elif message.get("type") == "status":
                 await send({"type": "hello", **status()})
             elif night:
@@ -168,6 +183,7 @@ async def table_socket(socket: WebSocket):
     finally:
         if task:
             task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 class FreshFiles(StaticFiles):

@@ -176,10 +176,8 @@ button.big { font-size: 18px; padding: 12px; }
 #end-keys li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
 #end-keys li.home { color: var(--green); } #end-keys li.gone { color: var(--dim); }
 
-@media (max-width: 1180px) {
-  #workshop { width: 330px; } #minds { width: 236px; } #talk { width: 260px; } #seat { left: 288px; right: 264px; gap: 8px; }
-}
-@media (max-width: 1020px) { #minds { display: none; } #seat { right: 14px; } }
+/* The table is laid out for a window about 1360 x 800. In a smaller window the whole HUD shrinks to fit. */
+#hud, #banner, #toast { zoom: var(--z, 1); }
 
 #job { margin-top: 6px; padding: 5px 6px; border: 1px dashed var(--green); color: #cfe9c9; line-height: 1.35; }
 #job.failed { border-color: var(--red); color: #f1b9b0; }

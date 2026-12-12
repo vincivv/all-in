@@ -15,6 +15,7 @@ player's vault, and a character's prompt is built only from what its own vault r
 import asyncio
 import json
 import shutil
+import subprocess
 import sys
 import time
 
@@ -117,14 +118,19 @@ async def op(*args, timeout=40, stdin=None, tries=3):
 
 
 async def _op_once(args, timeout, stdin):
-    process = await asyncio.create_subprocess_exec(
-        "op", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL)
+    # A plain subprocess in a thread, not the event loop's own. uvloop (what uvicorn runs on) gives a
+    # child a socket for stdin, and `op` only reads a template from a real pipe: it would ignore ours.
+    process = subprocess.Popen(["op", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL)
     try:
-        out, err = await asyncio.wait_for(process.communicate(stdin.encode() if stdin is not None else None), timeout)
+        out, err = await asyncio.wait_for(
+            asyncio.to_thread(process.communicate, stdin.encode() if stdin is not None else None), timeout)
     except asyncio.TimeoutError:
         process.kill()
         raise OpError(f"op {args[0]} {args[1] if len(args) > 1 else ''} timed out")
+    except asyncio.CancelledError:      # the night was stopped: do not let this write land later
+        process.kill()
+        raise
     if process.returncode != 0:
         raise OpError(err.decode().strip().splitlines()[-1] if err.strip() else f"op exited {process.returncode}")
     return out.decode().strip()
@@ -151,13 +157,19 @@ class OnePasswordVault(MemoryVault):
 
     kind = "1password"
     label = "1Password vaults"
+    known_items = {}        # kept between nights, so only the first deal after start-up pays for the look-ups
+    known_piped = None
+
+    @classmethod
+    def forget(cls):
+        cls.known_items, cls.known_piped = {}, None
 
     def __init__(self, on_event=None, seal_cards=True):
         super().__init__(on_event)
         self.seal_cards = seal_cards
         self.failed = 0
-        self.templates = {}     # (owner, title) -> the item as 1Password describes it
-        self.piped = None       # True once sealing through stdin has worked, False once it has not
+        self.templates = OnePasswordVault.known_items     # (owner, title) -> the item as 1Password describes it
+        self.piped = OnePasswordVault.known_piped          # True once sealing through a pipe has worked, False once it has not
 
     async def _run(self, text, *args):
         started = time.time()
@@ -227,13 +239,17 @@ class OnePasswordVault(MemoryVault):
                     raise OpError("item has no password field")
                 fields[0]["value"] = value
                 await op("item", "edit", title, "--vault", vault, stdin=json.dumps(item))
-                self.piped = True
+                if self.piped is None:       # the first time, make sure the value really landed
+                    landed = (await op("read", f"op://{vault}/{title}/password")).split()
+                    if landed != list(cards):
+                        raise OpError("the piped value did not land")
+                self.piped = OnePasswordVault.known_piped = True
                 return
             except (OpError, ValueError) as problem:
                 self.templates.pop((owner, title), None)
                 if self.piped:
                     raise OpError(str(problem))
-                self.piped = False
+                self.piped = OnePasswordVault.known_piped = False
         await op("item", "edit", title, "--vault", vault, "password=" + value)
 
     async def seal_hand(self, owner, cards):
@@ -250,7 +266,10 @@ class OnePasswordVault(MemoryVault):
         started = time.time()
         work = [(self.seal_hand, (owner, cards)) for owner, cards in hands.items()] + [(self.seal_deck, (deck,))]
         jobs = work
-        results = await asyncio.gather(*(job(*args) for job, args in work), return_exceptions=True)
+        first = []
+        if self.piped is None and self.seal_cards:      # settle how to seal with one item, then do the rest together
+            first = await asyncio.gather(work[0][0](*work[0][1]), return_exceptions=True)
+        results = first + list(await asyncio.gather(*(job(*args) for job, args in work[len(first):]), return_exceptions=True))
         again = [pair for pair, result in zip(work, results) if isinstance(result, Exception)]
         failures = []
         for job, args in again:                      # one more go, one at a time
