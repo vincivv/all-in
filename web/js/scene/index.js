@@ -174,7 +174,7 @@ export async function createScene(canvas, opts = {}) {
     const aspect = camera.aspect;
     if (aspect >= 1.7) return base;
     const half = Math.atan(Math.tan((base * Math.PI) / 360) * (1.7 / Math.max(0.5, aspect)));
-    return Math.min(82, (half * 360) / Math.PI);
+    return Math.min(aspect < 0.8 ? 100 : 82, (half * 360) / Math.PI);   // tall phone screens need a wider lens to keep all three in view
   }
 
   // A close shot of one player: head and shoulders in the free band of the frame,

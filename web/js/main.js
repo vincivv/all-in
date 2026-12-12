@@ -82,7 +82,7 @@ function flatScene() {
 async function loadScene() {
   try {
     const module = await import('./scene/index.js');
-    const insets = isPhone() ? { top: Math.round(300 * hudZoom), bottom: Math.round(280 * hudZoom) }
+    const insets = isPhone() ? { top: 120, bottom: 170 }
       : { top: Math.round(100 * hudZoom), bottom: Math.round(200 * hudZoom) };
     const made = await module.createScene($('#stage'), { insets });
     return new Proxy(made, {   // a scene error must never stop the game
@@ -121,7 +121,7 @@ function buildPlates() {
 let hudZoom = 1;
 const isPhone = () => innerWidth <= 700;
 function fitHud() {     // keep the 1360 x 800 layout and scale it down in a small window; phones get a stacked layout
-  hudZoom = isPhone() ? Math.max(0.5, Math.min(1, innerWidth / 470)) : Math.max(0.42, Math.min(1, innerWidth / 1360, innerHeight / 800));
+  hudZoom = isPhone() ? 1 : Math.max(0.42, Math.min(1, innerWidth / 1360, innerHeight / 800));   // phones get their own sizes
   document.documentElement.classList.toggle('phone', isPhone());
   document.documentElement.style.setProperty('--z', hudZoom.toFixed(3));
 }
@@ -142,7 +142,7 @@ function placePlates() {     // all sums in screen pixels; the HUD's own pixels 
   }
   requestAnimationFrame(placePlates);
 }
-function speak(id, text, ms, standIn) {
+function speak(id, text, ms, standIn, typing = 0.5) {   // typing: share of ms spent typing the words out
   const target = id === 'hero' ? { bubble: $('#hero-bubble') } : plates[id];
   if (!target) return;
   const bubble = target.bubble;
@@ -150,7 +150,7 @@ function speak(id, text, ms, standIn) {
   bubble.classList.remove('hidden');
   bubble.classList.toggle('stand-in', !!standIn);
   let shown = 0;
-  const step = Math.max(1, Math.ceil(text.length / Math.max(8, (ms * 0.5) / 30)));
+  const step = Math.max(1, Math.ceil(text.length / Math.max(8, (ms * typing) / 30)));
   bubble.textContent = '';
   bubble._type = setInterval(() => {
     shown = Math.min(text.length, shown + step);
@@ -297,13 +297,16 @@ const on = {
   },
   thinking(event) { did(event.seat, 'thinking'); scene.react(event.seat, 'think'); },
   say(event) {
-    speak(event.seat, event.text, event.ms, event.stand_in);
-    scene.speak(event.seat, event.ms);
-    scene.focus(event.seat === 'hero' ? null : event.seat);
-    clearTimeout(state.focusTimer);
-    state.focusTimer = setTimeout(() => scene.focus(null), event.ms + 400);
-    if (event.voice) voice.play(event.voice);
-    else sound.talk(state.seats[event.seat] ? state.seats[event.seat].pitch : 200, event.text, event.ms);
+    const show = (ms, voiced) => {    // with a voice, the bubble types along with the speech
+      speak(event.seat, event.text, voiced ? ms + 900 : ms, event.stand_in, voiced ? 0.85 * ms / (ms + 900) : 0.5);
+      scene.speak(event.seat, ms);
+      scene.focus(event.seat === 'hero' ? null : event.seat);
+      clearTimeout(state.focusTimer);
+      state.focusTimer = setTimeout(() => scene.focus(null), ms + 400);
+    };
+    const blips = () => { show(event.ms, false); sound.talk(state.seats[event.seat] ? state.seats[event.seat].pitch : 200, event.text, event.ms); };
+    if (event.voice && voice.ready()) voice.play(event.voice, { start: (ms) => show(ms, true), skip: blips });
+    else blips();
     log(event.seat, event.text, event.to);
   },
   mood(event) {
@@ -578,4 +581,6 @@ requestAnimationFrame(placePlates);
 tellStory().catch(() => $('#choices').classList.remove('hidden'));
 listRuns().catch(() => {});
 fitHud();
+// phones: the talk line sits just above your hand, whose height changes when the action buttons show
+new ResizeObserver(() => document.documentElement.style.setProperty('--seat-h', `${$('#seat').offsetHeight}px`)).observe($('#seat'));
 loadScene().then((made) => { scene = made; window.__scene = made; if (Object.keys(state.seats).length) scene.setSeats(Object.values(state.seats).map((seat) => ({ id: seat.id, name: seat.name, kind: seat.kind }))); });

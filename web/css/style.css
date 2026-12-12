@@ -185,18 +185,71 @@ button.big { font-size: 18px; padding: 12px; }
 #replay-row select { max-width: 330px; }
 body.replay #clock::after { content: "REPLAY OF A RECORDED NIGHT"; display: block; margin-top: 6px; color: var(--gold); font-size: 11px; letter-spacing: 0.08em; }
 
-/* Phones (people arrive by scanning the QR code): the panels stack in a column around the table. */
+/* Phones (people arrive by scanning the QR code): a quiet frame round the table. One slim bar on top
+   (hand, the six workshop lamps, sound), the cards on the felt, your hand at the bottom. The talk log,
+   the clock, the speed buttons and the minds panel stay off; speech shows in the bubbles. */
 @media (max-width: 700px) {
-  #hud:not(.hidden) { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
-  #hud > .panel, #hud > #board-panel { position: relative; inset: auto; transform: none; width: auto; max-width: none; margin: 0; }
-  #clock { order: 1; padding: 5px 8px; }
-  #clock .controls { margin-top: 4px; }
-  #workshop { order: 2; padding: 5px 8px; }
-  #vault-feed li + li { display: none; }
-  #board-panel { order: 3; align-self: center; }
-  #hud > #talk { order: 5; margin-top: auto; }
-  #talk-log { height: 58px; }
-  #seat { order: 6; }
+  #hud:not(.hidden) { display: block; }
+  #hud .panel { box-shadow: none; }
+
+  #clock { top: 0; left: 0; right: 0; width: auto; display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 10px 6px; border: 0; border-bottom: 1px solid rgba(58,51,42,0.7);
+    background: linear-gradient(rgba(8,7,6,0.95), rgba(8,7,6,0.82)); }
+  #clock > .row:first-child, #clock .controls button[data-pace], #blinds { display: none; }
+  #clock .row.small { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  #clock .controls { margin: 0; }
+  #mute { padding: 2px 7px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; border-width: 1px; }
+  #night-bar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; margin: 0; border: 0; background: transparent; }
+  body.replay #clock::after { display: none; }
+
+  #workshop { top: 4px; left: 50%; right: auto; transform: translateX(-50%); width: 168px; padding: 0; border: 0; background: none; }
+  #workshop h3, #workshop #job, #vault-line, #services .who { display: none; }
+  #services { gap: 2px; }
+  #services li { padding: 0; gap: 2px; font-size: 7px; letter-spacing: 0.02em; background: none; border: 0; }
+  #services .lamp { width: 9px; height: 9px; }
+
+  #board-panel { top: 44px; }
+  #pot { font-size: 11px; margin-bottom: 4px; }
+  #pot b { font-size: 18px; }
+  #board { gap: 4px; min-height: 50px; }
+  #board .pcard { width: 35px; height: 50px; } #board .pcard .r { font-size: 17px; } #board .pcard .s { font-size: 15px; }
+
+  .plate .tag { min-width: 0; padding: 2px 7px; font-size: 10px; border-width: 1px; }
+  .plate .mood { display: none; }
+  .plate .did { font-size: 9px; min-height: 0; margin-top: 0; }
+  .plate .pkeys { margin-top: 2px; min-height: 0; } .plate .kdot { width: 6px; height: 6px; }
+  .plate .coins { margin-left: 4px; }
+  .bubble { max-width: 210px; padding: 6px 9px; font-size: 12px; box-shadow: 3px 3px 0 rgba(0,0,0,0.65); }
+
+  #talk { left: 0; right: 0; bottom: var(--seat-h, 104px); width: auto; padding: 0 8px 6px; border: 0; background: none; }
+  #talk-log { display: none; }
+  #talk-form { gap: 4px; }
+  #talk-to { display: none; gap: 3px; }
+  #talk:focus-within #talk-to { display: flex; }
+  #talk-to button { padding: 1px 6px; font-size: 9px; border-width: 1px; }
+  #talk-input { padding: 6px 9px; font-size: 16px; background: rgba(10,9,7,0.75); border-width: 1px; }  /* 16px stops iOS zooming in */
+  #talk-form > button { padding: 4px 10px; font-size: 11px; border-width: 1px; }
+
+  #seat { left: 0; right: 0; bottom: 0; max-width: none; margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    column-gap: 10px; row-gap: 6px; border: 0; border-top: 1px solid rgba(58,51,42,0.7);
+    background: linear-gradient(rgba(8,7,6,0.84), rgba(8,7,6,0.96)); }
+  #my-cards { min-width: 0; min-height: 0; gap: 5px; }
+  #my-cards .pcard { width: 46px; height: 64px; } #my-cards .pcard .r { font-size: 22px; } #my-cards .pcard .s { font-size: 19px; }
+  #my-info { min-width: 0; max-width: none; gap: 3px; }
+  #my-stack { font-size: 18px; }
+  #facts { font-size: 10px; line-height: 1.3; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #ace-mind { display: none !important; }
+  #waiting { min-width: 0; font-size: 10px; }
+  #actions:not(.hidden) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  #actions > button { min-width: 0; padding: 8px 2px; font-size: 11px; }
+  #actions > button:disabled { display: none; }
+  #raise-box { grid-column: 1 / -1; order: 5; flex-direction: row; align-items: center; gap: 6px; }
+  #raise-box > button { flex: none; padding: 8px 8px; font-size: 11px; }
+  #raise-box .presets { display: none; }
+  #raise-box:has(button:disabled) { display: none; }
+
+  #hero-bubble { bottom: calc(var(--seat-h, 104px) + 48px); }
   #minds { display: none; }
-  #toast { bottom: 140px; max-width: 92vw; }
+  #toast { top: 96px; bottom: auto; max-width: 92vw; font-size: 12px; }
+  #banner { font-size: 30px; }
 }
