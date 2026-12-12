@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import random
+import secrets
 import time
 from collections import deque
 
@@ -31,7 +32,11 @@ def speech_ms(text):
 
 class Night:
     def __init__(self, send, brain, vault, mode="human", hands=12, seed=None, briefing="",
-                 ask_all_in=True, pace=1.0, mute=False):
+                 ask_all_in=True, pace=1.0, mute=False, record=True, talk_gap=0.0):
+        self.table = secrets.token_hex(4)  # this night's own agents are kept apart from every other table's
+        self.keep_record = record
+        self.talk_gap = talk_gap           # seconds between a player's lines (public tables)
+        self.last_line = 0.0
         self.send = send
         self.brain = brain
         self.vault = vault
@@ -227,7 +232,7 @@ class Night:
         await self.send({"type": "thinking", "seat": seat.id})
         system = system_for_helper(HELPER, self.briefing, self.ask_all_in) if seat.id == "hero" else self.systems[seat.id]
         user = turn_message(self, seat, view, facts, self.hand, extra)
-        info = {**view, "equity": facts["equity"], "price": facts["price"], "opponents": facts["opponents"],
+        info = {**view, "table": self.table, "equity": facts["equity"], "price": facts["price"], "opponents": facts["opponents"],
                 "tilt": self.mood[seat.id]["tilt"], "last_net": self.last_net[seat.id], "hero": seat.id == "hero"}
         async with self.locks[seat.id]:
             move = await self.brain.decide(character, system, user, info)
@@ -316,7 +321,7 @@ class Night:
         try:
             seat = self.by_id[seat_id]
             user = reply_message(self, seat, speaker_name, text)
-            info = {"text": text, "tilt": self.mood[seat_id]["tilt"]}
+            info = {"text": text, "tilt": self.mood[seat_id]["tilt"], "table": self.table}
             async with self.locks[seat_id]:
                 move = await self.brain.reply(self.cast[seat_id], self.systems[seat_id], user, info)
             await self.feel(seat_id, move, street="talk")
@@ -389,8 +394,11 @@ class Night:
             self.approvals.put_nowait(bool(message.get("ok")))
         elif kind == "pace":
             self.pace = max(0.0, min(2.0, float(message.get("value", 1))))
+        elif kind in ("whisper", "say") and self.talk_gap and time.time() - self.last_line < self.talk_gap:
+            await self.emit("notice", text=f"Easy there. One line every {int(self.talk_gap)} seconds at this table.")
         elif kind == "whisper" and self.mode == "helper":
             text = str(message.get("text", "")).strip()[:300]
+            self.last_line = time.time()
             if text:
                 self.whispers.append(text)
                 await self.emit("whisper", text=text)
@@ -398,6 +406,7 @@ class Night:
             text = str(message.get("text", "")).strip()[:240]
             if not text:
                 return
+            self.last_line = time.time()
             target = self._resolve(message.get("to")) if message.get("to") else self._resolve(text, loose=True)
             if target in ("table", "hero"):
                 recent = [entry["who"] for entry in reversed(self.talk)
@@ -452,7 +461,7 @@ class Night:
         }
         await self.emit("night_end", result=kind, line=lines[kind], keys_home=home, count=len(home),
                         seed=self.seed, stats=self.stats, brain=self.brain.info(), **self.workshop())
-        if self.pace <= 0:      # tests and batch comparisons are not worth replaying
+        if self.pace <= 0 or not self.keep_record:      # tests, comparisons and public tables are not kept
             return
         try:
             os.makedirs(RUNS, exist_ok=True)

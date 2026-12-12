@@ -11,13 +11,14 @@ import secrets
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .brain import Brain
 from .characters import CHARACTERS, KEYS, STORY
 from .game import RUNS, Night
-from .vault import make_vault, op_ready
+from .vault import MemoryVault, make_vault, op_ready
+from .voice import router as voice_router, voices
 
 WEB = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
 app = FastAPI(title="All In")
@@ -25,6 +26,23 @@ brain = Brain()
 vault_state = {"ready": False, "detail": "checking"}
 table = {"now": None}            # the night that currently owns the vaults
 starting = asyncio.Lock()
+
+# -- visitors from the internet ------------------------------------------------------------
+# The stage table (this computer) plays with the real 1Password vaults. Anyone who comes in through
+# the public address gets a practice table of their own: an in-memory vault, a short night, their own
+# Grok agents, and a limit on how fast they can talk. They can never stop the stage table.
+PUBLIC_TABLES = int(os.environ.get("ALLIN_PUBLIC_TABLES", "4"))
+PUBLIC_HANDS = int(os.environ.get("ALLIN_PUBLIC_HANDS", "6"))
+public_open = {"count": 0}
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]", "::1", "testserver")
+
+
+def from_outside(headers):
+    """True for anyone who reached us through the tunnel rather than on this computer."""
+    if headers.get("cf-connecting-ip") or headers.get("x-forwarded-for"):
+        return True
+    host = (headers.get("host") or "").rsplit(":", 1)[0].lower()
+    return host not in LOCAL_HOSTS
 
 
 # -- the door ------------------------------------------------------------------------------
@@ -66,7 +84,7 @@ async def login(request: Request):
     if DOOR_PASS and secrets.compare_digest(name, DOOR_USER) and secrets.compare_digest(password, DOOR_PASS):
         token = secrets.token_urlsafe(24)
         seated.add(token)
-        response = RedirectResponse("/", status_code=303)
+        response = RedirectResponse("/play", status_code=303)
         response.set_cookie("seat", token, httponly=True, samesite="lax")
         return response
     return HTMLResponse(LOGIN_PAGE.replace("__ERROR__", "The door stays shut. Wrong name or password."), status_code=401)
@@ -75,12 +93,17 @@ async def login(request: Request):
 @app.on_event("startup")
 async def startup():
     await brain.start()
+    await voices.start()
     asyncio.create_task(check_vault())
 
 
 @app.on_event("shutdown")
 async def shutdown():
     await brain.close()
+    await voices.close()
+
+
+app.include_router(voice_router)
 
 
 async def check_vault():
@@ -91,9 +114,13 @@ async def check_vault():
     vault_state.update(ready=ready, detail=detail)
 
 
-def status():
+PRACTICE = {"ready": False, "public": True,
+            "detail": "practice table: keys and cards stay in this server's memory. The real 1Password vaults run on the stage table"}
+
+
+def status(public=False):
     return {
-        "brain": brain.info(), "vault": vault_state,
+        "brain": brain.info(), "vault": PRACTICE if public else vault_state, "public": public, "voice": voices.info(),
         "cast": [{"id": character["id"], "name": character["name"]} for character in CHARACTERS.values()],
         "keys": KEYS, "story": STORY,
     }
@@ -131,13 +158,32 @@ async def api_run(name: str):
         return json.load(file)
 
 
+@app.get("/")
+async def landing():
+    page = os.path.join(WEB, "landing", "index.html")
+    return FileResponse(page if os.path.isfile(page) else os.path.join(WEB, "index.html"),
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.get("/play")
+async def play():
+    return FileResponse(os.path.join(WEB, "index.html"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/play/")
+async def play_slash():
+    return RedirectResponse("/play", status_code=308)
+
+
 @app.websocket("/ws")
 async def table_socket(socket: WebSocket):
     if DOOR_PASS and socket.cookies.get("seat") not in seated:
         await socket.close(code=4401)
         return
     await socket.accept()
+    public = from_outside(socket.headers)
     night, task = None, None
+    holding = False                  # whether this visitor holds one of the public tables
     lock = asyncio.Lock()
 
     async def stop(old, why=""):
@@ -149,6 +195,8 @@ async def table_socket(socket: WebSocket):
                 await old["send"]({"type": "error", "text": why})
 
     async def send(event):
+        if night:      # a character's line gets a voice clip (never a line a visitor typed)
+            event = voices.attach(event, night.table, night.mode)
         async with lock:
             try:
                 await socket.send_json(event)
@@ -159,36 +207,70 @@ async def table_socket(socket: WebSocket):
         print(f"vault {'ok  ' if event.get('ok', True) else 'FAIL'} {event.get('text', '')} ({event.get('ms')} ms)", flush=True)
         await send({"type": "vault", **event})
 
-    await send({"type": "hello", **status()})
+    async def end_mine():
+        """Stop this visitor's own night, if any, and close its agents."""
+        if task and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        if night:
+            await brain.forget(night.table)
+
+    await send({"type": "hello", **status(public)})
     try:
         while True:
             message = await socket.receive_json()
             if message.get("type") == "start":
-                # The vaults hold one table. A new night, from this tab or any other, ends the one running.
+                try:
+                    pace, hands = float(message.get("pace", 1.0)), int(message.get("hands", 12))
+                except (TypeError, ValueError):
+                    pace, hands = 1.0, 12
+                if public:
+                    pace = max(0.3, min(2.0, pace))
+                if public:
+                    await end_mine()
+                    if not holding and public_open["count"] >= PUBLIC_TABLES:
+                        await send({"type": "notice", "text": "Every chair is taken right now. Try again in a few minutes."})
+                        continue
+                    if not holding:
+                        holding = True
+                        public_open["count"] += 1
+                    vault = MemoryVault(vault_feed)
+                    vault.label = "practice vault (online table)"
+                    night = Night(send, brain, vault, mode=message.get("mode", "human"),
+                                  hands=min(hands, PUBLIC_HANDS), seed=message.get("seed"),
+                                  briefing=str(message.get("briefing", ""))[:600],
+                                  ask_all_in=bool(message.get("ask_all_in", True)),
+                                  pace=pace, record=False, talk_gap=4.0)
+                    task = asyncio.create_task(night.run())
+                    continue
+                # The stage table: the vaults hold one table, so a new night from any local tab ends the one running.
                 async with starting:
                     mine = table.get("now")
                     table["now"] = None
                     await stop(mine, "" if mine and mine["send"] is send else "Another tab started a night; this table has stopped.")
+                if night:
+                    await brain.forget(night.table)
                 vault, why = await make_vault(vault_feed, os.environ.get("ALLIN_VAULT", "auto"),
                                               seal_cards=os.environ.get("ALLIN_SEAL_CARDS", "1") != "0")
                 vault_state.update(ready=vault.kind == "1password", detail=why)
                 night = Night(send, brain, vault, mode=message.get("mode", "human"),
-                              hands=message.get("hands", 12), seed=message.get("seed"),
+                              hands=hands, seed=message.get("seed"),
                               briefing=str(message.get("briefing", ""))[:1500],
                               ask_all_in=bool(message.get("ask_all_in", True)),
-                              pace=float(message.get("pace", 1.0)))
+                              pace=pace)
                 task = asyncio.create_task(night.run())
                 table["now"] = {"task": task, "send": send}
             elif message.get("type") == "status":
-                await send({"type": "hello", **status()})
+                await send({"type": "hello", **status(public)})
             elif night:
                 await night.handle(message)
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, ValueError):
         pass
     finally:
-        if task:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        if holding:            # free the chair first: the awaits below may be cut short
+            holding = False
+            public_open["count"] -= 1
+        await end_mine()
 
 
 class FreshFiles(StaticFiles):

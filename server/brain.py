@@ -150,6 +150,13 @@ class AgentRoute:
                 raise BrainError(f"Grok Build refused the key: {self._say(problem)}")
             self.models = []        # the list is a nicety; the default model still works without it
 
+    async def forget(self, table):
+        """A table has ended: close its agents."""
+        for who in [who for who in self.held if who.startswith(f"{table}:")]:
+            await self._drop(who)
+        for who in [who for who in self.locks if who.startswith(f"{table}:")]:
+            self.locks.pop(who, None)
+
     async def _drop(self, who):
         held = self.held.pop(who, None)
         if held:
@@ -317,6 +324,14 @@ class Brain:
         if self.agents:
             await self.agents.close()
 
+    async def forget(self, table):
+        if self.agents and table:
+            await self.agents.forget(table)
+
+    @staticmethod
+    def _who(character, info):
+        return f"{info.get('table', '')}:{character['id']}"
+
     @staticmethod
     def _pick(wanted, names, preferred):
         for name in [wanted] + preferred:
@@ -391,7 +406,7 @@ class Brain:
         if self.live:
             model = self.helper_model if info.get("hero") else self.model
             try:
-                move = tidy(await self._ask(model, system, user, MOVE_SCHEMA, who=character["id"]),
+                move = tidy(await self._ask(model, system, user, MOVE_SCHEMA, who=self._who(character, info)),
                             info["options"], limits)
                 move["stand_in"] = False
                 return move
@@ -407,7 +422,7 @@ class Brain:
         """A reaction to something said to this character outside its turn."""
         if self.live:
             try:
-                move = tidy(await self._ask(self.model, system, user, REPLY_SCHEMA, who=character["id"]))
+                move = tidy(await self._ask(self.model, system, user, REPLY_SCHEMA, who=self._who(character, info)))
                 move["stand_in"] = False
                 return move
             except BrainError as problem:

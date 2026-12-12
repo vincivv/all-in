@@ -1,6 +1,7 @@
 // The screen. The server is the clock: it sends events at the pace they should be seen,
 // and this file shows each one as it arrives, on the 3D table and in the HUD.
 import { Sound } from './audio.js';
+import { Voice } from './voice.js';
 
 const $ = (selector) => document.querySelector(selector);
 const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -14,6 +15,7 @@ const state = {
   seed: null, hands: 12, talkTo: 'table', lastStart: null, stack: 24,
 };
 const sound = new Sound();
+const voice = new Voice(sound);
 let scene = flatScene();
 let socket = null;
 
@@ -80,7 +82,9 @@ function flatScene() {
 async function loadScene() {
   try {
     const module = await import('./scene/index.js');
-    const made = await module.createScene($('#stage'), { insets: { top: Math.round(100 * hudZoom), bottom: Math.round(200 * hudZoom) } });
+    const insets = isPhone() ? { top: Math.round(300 * hudZoom), bottom: Math.round(280 * hudZoom) }
+      : { top: Math.round(100 * hudZoom), bottom: Math.round(200 * hudZoom) };
+    const made = await module.createScene($('#stage'), { insets });
     return new Proxy(made, {   // a scene error must never stop the game
       get(target, name) {
         const value = target[name];
@@ -115,8 +119,10 @@ function buildPlates() {
   }
 }
 let hudZoom = 1;
-function fitHud() {     // keep the 1360 x 800 layout and scale it down in a small window
-  hudZoom = Math.max(0.42, Math.min(1, innerWidth / 1360, innerHeight / 800));
+const isPhone = () => innerWidth <= 700;
+function fitHud() {     // keep the 1360 x 800 layout and scale it down in a small window; phones get a stacked layout
+  hudZoom = isPhone() ? Math.max(0.5, Math.min(1, innerWidth / 470)) : Math.max(0.42, Math.min(1, innerWidth / 1360, innerHeight / 800));
+  document.documentElement.classList.toggle('phone', isPhone());
   document.documentElement.style.setProperty('--z', hudZoom.toFixed(3));
 }
 function placePlates() {     // all sums in screen pixels; the HUD's own pixels are hudZoom times smaller
@@ -238,7 +244,7 @@ const on = {
     const vault = event.vault || {};
     $('#badges').replaceChildren(
       make('span', brain.live ? 'ok' : 'warn', brain.live ? (brain.route === 'agents' ? `Grok Build agents connected: model ${brain.model}, one agent per character` : `Grok connected: ${brain.model} / ${brain.helper_model}`) : `Grok not connected (${brain.status}). Opponents will be rule-based stand-ins.`),
-      make('span', vault.ready ? 'ok' : 'warn', vault.ready ? '1Password connected: keys and cards live in real vaults.' : `1Password not connected (${vault.detail}). Using a stand-in vault.`),
+      make('span', vault.ready ? 'ok' : 'warn', vault.ready ? '1Password connected: keys and cards live in real vaults.' : vault.public ? 'Practice table: keys and cards stay in the server\'s memory. The real 1Password vaults run on the stage table.' : `1Password not connected (${vault.detail}). Using a stand-in vault.`),
     );
     showBrain(brain);
   },
@@ -296,7 +302,8 @@ const on = {
     scene.focus(event.seat === 'hero' ? null : event.seat);
     clearTimeout(state.focusTimer);
     state.focusTimer = setTimeout(() => scene.focus(null), event.ms + 400);
-    sound.talk(state.seats[event.seat] ? state.seats[event.seat].pitch : 200, event.text, event.ms);
+    if (event.voice) voice.play(event.voice);
+    else sound.talk(state.seats[event.seat] ? state.seats[event.seat].pitch : 200, event.text, event.ms);
     log(event.seat, event.text, event.to);
   },
   mood(event) {
@@ -428,6 +435,7 @@ const on = {
     log(null, event.text);
   },
   error(event) { toast(`The table hit a problem: ${event.text}`, 12000); },
+  notice(event) { toast(event.text, 6000); },
 };
 
 // -- replaying a recorded night ---------------------------------------------------------

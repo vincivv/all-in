@@ -184,3 +184,19 @@ button.big { font-size: 18px; padding: 12px; }
 #replay-row { justify-content: flex-start; gap: 10px; }
 #replay-row select { max-width: 330px; }
 body.replay #clock::after { content: "REPLAY OF A RECORDED NIGHT"; display: block; margin-top: 6px; color: var(--gold); font-size: 11px; letter-spacing: 0.08em; }
+
+/* Phones (people arrive by scanning the QR code): the panels stack in a column around the table. */
+@media (max-width: 700px) {
+  #hud:not(.hidden) { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+  #hud > .panel, #hud > #board-panel { position: relative; inset: auto; transform: none; width: auto; max-width: none; margin: 0; }
+  #clock { order: 1; padding: 5px 8px; }
+  #clock .controls { margin-top: 4px; }
+  #workshop { order: 2; padding: 5px 8px; }
+  #vault-feed li + li { display: none; }
+  #board-panel { order: 3; align-self: center; }
+  #hud > #talk { order: 5; margin-top: auto; }
+  #talk-log { height: 58px; }
+  #seat { order: 6; }
+  #minds { display: none; }
+  #toast { bottom: 140px; max-width: 92vw; }
+}
