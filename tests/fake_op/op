@@ -16,6 +16,10 @@ fcntl.flock(lock, fcntl.LOCK_EX)
 state = json.load(open(STORE)) if os.path.exists(STORE) else {"vaults": {}, "argv": []}
 args = sys.argv[1:]
 state["argv"].append(args)
+if os.environ.get("FAKE_OP_FLAKY") and len(state["argv"]) % int(os.environ["FAKE_OP_FLAKY"]) == 0:
+    json.dump(state, open(STORE, "w"))          # what the real app does when too many calls arrive at once
+    sys.stderr.write("[ERROR] 2026/12/12 13:41:56 account is not signed in\n")
+    sys.exit(1)
 
 
 def save():

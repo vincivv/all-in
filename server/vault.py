@@ -81,12 +81,42 @@ class OpError(RuntimeError):
     pass
 
 
-async def op(*args, timeout=40, stdin=None):
+# The desktop app answers a few `op` at a time; more than that and some come back
+# "account is not signed in" for a moment. So calls take turns, and those errors are retried.
+OP_AT_ONCE = 3
+PASSING = ("not signed in", "isn't signed in", "connection reset", "connecting to desktop app", "timed out", "too many requests")
+_turns = {}
+
+
+def _turn():
+    loop = asyncio.get_running_loop()
+    if loop not in _turns:
+        _turns.clear()
+        _turns[loop] = asyncio.Semaphore(OP_AT_ONCE)
+    return _turns[loop]
+
+
+async def op(*args, timeout=40, stdin=None, tries=3):
     """Run one `op` command and return what it printed.
 
     `stdin` text is piped in (used for item templates, so values never appear in the process
     list). Without it stdin is closed off, because `op item edit` reads a template from any pipe.
     """
+    problem = None
+    for attempt in range(tries):
+        if attempt:
+            await asyncio.sleep(0.5 * attempt)
+        async with _turn():
+            try:
+                return await _op_once(args, timeout, stdin)
+            except OpError as error:
+                problem = error
+                if not any(sign in str(error).lower() for sign in PASSING):
+                    raise
+    raise problem
+
+
+async def _op_once(args, timeout, stdin):
     process = await asyncio.create_subprocess_exec(
         "op", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL)
@@ -105,7 +135,7 @@ async def op_ready(timeout=25):
     if not shutil.which("op"):
         return False, "1Password CLI not installed"
     try:
-        await op("vault", "list", "--format", "json", timeout=timeout)
+        await op("vault", "list", "--format", "json", timeout=timeout, tries=2)
         return True, "connected"
     except OpError as problem:
         text = str(problem).lower()
@@ -218,9 +248,16 @@ class OnePasswordVault(MemoryVault):
 
     async def seal_all(self, hands, deck):
         started = time.time()
-        jobs = [self.seal_hand(owner, cards) for owner, cards in hands.items()] + [self.seal_deck(deck)]
-        results = await asyncio.gather(*jobs, return_exceptions=True)
-        failures = [result for result in results if isinstance(result, Exception)]
+        work = [(self.seal_hand, (owner, cards)) for owner, cards in hands.items()] + [(self.seal_deck, (deck,))]
+        jobs = work
+        results = await asyncio.gather(*(job(*args) for job, args in work), return_exceptions=True)
+        again = [pair for pair, result in zip(work, results) if isinstance(result, Exception)]
+        failures = []
+        for job, args in again:                      # one more go, one at a time
+            try:
+                await job(*args)
+            except OpError as problem:
+                failures.append(problem)
         if not self.seal_cards:
             await self._note("Card sealing is switched off; keys only")
         elif failures:
@@ -235,8 +272,11 @@ class OnePasswordVault(MemoryVault):
         started = time.time()
         try:
             out = await op("read", f"op://{VAULT_NAME[owner]}/hand/password")
+            cards = out.split()
+            if cards != self.hands.get(owner):
+                raise OpError("the vault held an old hand")
             await self._note(f"{owner} read its own cards from op://{VAULT_NAME[owner]}/hand", started, real=True)
-            return out.split()
+            return cards
         except OpError as problem:
             self.failed += 1
             await self._note(f"{owner} could not read its cards ({problem}); used the mirror", started, True, False)

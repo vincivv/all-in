@@ -57,10 +57,10 @@ function makeEye(parent, x, y, z, r, color) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glow(), color: color.clone(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false,
   }));
-  sprite.scale.setScalar(r * 9);
+  sprite.scale.setScalar(r * 7);
   sprite.position.set(x, y, z + r * 0.9);
   parent.add(sprite);
-  return { mesh, mat, sprite, base: r * 9 };
+  return { mesh, mat, sprite, base: r * 7 };
 }
 
 function icicles(parent, mat, list) {
@@ -381,6 +381,7 @@ function buildDracula() {
   body.add(head);
   add(head, lumpGeo(0.17, 1, 0.035, 43), pale, [0, 0.13, 0], null, [0.82, 1.18, 0.95]);
   add(head, new THREE.SphereGeometry(0.176, 10, 6, 0, Math.PI * 2, 0, 1.2), hair, [0, 0.14, -0.018], [-0.25, 0, 0], [0.86, 1.2, 1.0]);
+  add(head, new THREE.SphereGeometry(0.178, 10, 6, Math.PI - 0.3, Math.PI + 0.6, 0, 2.25), hair, [0, 0.13, -0.012], null, [0.86, 1.2, 1.0]);
   add(head, new THREE.ConeGeometry(0.05, 0.11, 3), hair, [0, 0.245, 0.135], [Math.PI - 0.25, 0, 0], [1, 1, 0.3]);
   add(head, new THREE.BoxGeometry(0.075, 0.014, 0.02), black, [-0.058, 0.178, 0.148], [0, 0, 0.42]);
   add(head, new THREE.BoxGeometry(0.075, 0.014, 0.02), black, [0.058, 0.178, 0.148], [0, 0, -0.42]);
@@ -491,13 +492,14 @@ function buildElf() {
   add(head, new THREE.ConeGeometry(0.055, 0.25, 4), skin, [0.185, 0.16, 0], [0, 0, -1.15], [1, 1, 0.35]);
   add(head, new THREE.ConeGeometry(0.025, 0.07, 4), skin, [0, 0.1, 0.155], [1.6, 0, 0]);
   add(head, new THREE.TorusGeometry(0.145, 0.04, 5, 10), white, [0, 0.21, 0], [Math.PI / 2 + 0.1, 0, 0]);
-  add(head, new THREE.CylinderGeometry(0.075, 0.15, 0.2, 8), green, [0, 0.33, 0]);
+  add(head, new THREE.CylinderGeometry(0.08, 0.15, 0.15, 8), green, [0, 0.305, 0]);
+  add(head, new THREE.CylinderGeometry(0.128, 0.152, 0.06, 8), red, [0, 0.26, 0]);
   const tip = new THREE.Group();
-  tip.position.set(0, 0.42, 0);
-  tip.rotation.z = -0.75;
+  tip.position.set(0, 0.37, 0);
+  tip.rotation.z = -1.15;
   head.add(tip);
-  add(tip, new THREE.ConeGeometry(0.075, 0.3, 8), greenD, [0, 0.14, 0]);
-  const bell = add(tip, new THREE.IcosahedronGeometry(0.04, 1), bellMat, [0, 0.31, 0]);
+  add(tip, new THREE.ConeGeometry(0.08, 0.26, 8), green, [0, 0.12, 0]);
+  const bell = add(tip, new THREE.IcosahedronGeometry(0.04, 1), bellMat, [0, 0.27, 0]);
   bell.userData.keep = true;
   const jaw = new THREE.Group();
   head.add(jaw);
@@ -524,7 +526,7 @@ function buildElf() {
   return {
     kind: 'elf', seatR: 1.6, root, body, chest, head, jaw, armL, armR, eyes: [], eyeColor: new THREE.Color(1, 1, 1), eyeBase: 0, eyeGain: 0, jawMax: 0.2, anchor,
     extra(t, actor) {
-      tip.rotation.z = -0.75 + Math.sin(t * 2.1) * 0.05 + actor.cur.shake * Math.sin(t * 26) * 0.2;
+      tip.rotation.z = -1.15 + Math.sin(t * 2.1) * 0.05 + actor.cur.shake * Math.sin(t * 26) * 0.2;
       tip.rotation.x = Math.sin(t * 1.7) * 0.04;
       bell.rotation.y = t;
     },
@@ -700,6 +702,12 @@ export class Actor {
       tmpV.z -= rig.body.position.z + rig.head.position.z;
       yaw = clamp(Math.atan2(tmpV.x, tmpV.z), -1.15, 1.15);
       pitch = clamp(Math.atan2(-tmpV.y, Math.hypot(tmpV.x, tmpV.z)), -0.5, 0.65);
+      if (this.viewer) {
+        tmpV.copy(this.viewer);
+        rig.root.worldToLocal(tmpV);
+        const toViewer = Math.atan2(tmpV.x - rig.head.position.x, tmpV.z - rig.body.position.z - rig.head.position.z);
+        yaw = clamp(yaw, toViewer - 0.8, toViewer + 0.8);
+      }
     }
     if (t > this.nextGlance) {
       this.glanceYaw = (this.rnd() - 0.5) * (0.45 + tilt * 0.5);
@@ -737,8 +745,8 @@ export class Actor {
       e.mat.color.copy(tmpC);
       e.mesh.scale.set(1, blink * (1 - tilt * 0.3), 1);
       e.sprite.material.color.copy(rig.eyeColor);
-      e.sprite.material.opacity = clamp(level * 0.42, 0, 1) * (blink < 1 ? 0.25 : 1);
-      e.sprite.scale.setScalar(e.base * (1 + tilt * 1.1 + cur.eye * 0.3));
+      e.sprite.material.opacity = clamp(level * 0.26, 0, 0.7) * (blink < 1 ? 0.25 : 1);
+      e.sprite.scale.setScalar(e.base * (1 + tilt * 0.4 + cur.eye * 0.2));
     }
     if (rig.extra) rig.extra(t, this);
   }

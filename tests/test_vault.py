@@ -15,10 +15,11 @@ class OnePassword(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.store = os.path.join(self.folder.name, "store.json")
-        self.old = {name: os.environ.get(name) for name in ("PATH", "FAKE_OP_STORE", "FAKE_OP_NO_PIPE")}
+        self.old = {name: os.environ.get(name) for name in ("PATH", "FAKE_OP_STORE", "FAKE_OP_NO_PIPE", "FAKE_OP_FLAKY")}
         os.environ["PATH"] = os.path.join(HERE, "fake_op") + os.pathsep + os.environ["PATH"]
         os.environ["FAKE_OP_STORE"] = self.store
         os.environ.pop("FAKE_OP_NO_PIPE", None)
+        os.environ.pop("FAKE_OP_FLAKY", None)
 
     def tearDown(self):
         for name, value in self.old.items():
@@ -82,6 +83,34 @@ class OnePassword(unittest.TestCase):
             self.assertIs(vault.piped, False)
             self.assertEqual(await vault.read_hand("hero"), ["As", "Kd"])
             self.assertEqual(vault.failed, 0)
+        asyncio.run(night())
+
+    def test_passing_sign_in_errors_are_retried(self):
+        os.environ["FAKE_OP_FLAKY"] = "4"           # every fourth call fails the way the real app did
+
+        async def night():
+            vault = OnePasswordVault()
+            await vault.reset()
+            hands = {"hero": ["As", "Kd"], "yeti": ["2c", "7h"], "krampus": ["9s", "9d"], "dracula": ["Qh", "Jh"]}
+            await vault.seal_all(hands, ["4c", "5d"])
+            for owner, cards in hands.items():
+                self.assertEqual(await vault.read_hand(owner), cards)
+            await vault.move("sleigh", "krampus", "hero")
+            self.assertEqual(vault.failed, 0)
+        asyncio.run(night())
+        self.assertIn("sleigh", self.stored()["vaults"][VAULT_NAME["hero"]])
+
+    def test_a_stale_hand_in_the_vault_is_never_played(self):
+        async def night():
+            vault = OnePasswordVault()
+            await vault.reset()
+            await vault.seal_all({"hero": ["As", "Kd"]}, ["4c"])
+            state = self.stored()
+            state["vaults"][VAULT_NAME["hero"]]["hand"] = "-"       # as if the seal never landed
+            with open(self.store, "w") as file:
+                json.dump(state, file)
+            self.assertEqual(await vault.read_hand("hero"), ["As", "Kd"])
+            self.assertEqual(vault.failed, 1)                       # and the feed says so
         asyncio.run(night())
 
     def test_key_values_are_made_inside_the_vault(self):

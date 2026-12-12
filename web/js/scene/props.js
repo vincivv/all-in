@@ -40,6 +40,7 @@ export class Cards {
     this.faces = new Map();
     this.hole = [null, null, null, null];
     this.board = [];
+    this.leaving = new Set(); // cards on their way back to the deck
     this.uid = 0;
     const deckGeo = new THREE.BoxGeometry(CARD_W, 0.05, CARD_H);
     const dsrc = Array.from(deckGeo.index.array);
@@ -89,6 +90,7 @@ export class Cards {
   kill(card) {
     if (!card || card.dead) return;
     card.dead = true;
+    this.leaving.delete(card);
     this.tw.cancel('card' + card.id);
     this.parent.remove(card.mesh);
   }
@@ -121,6 +123,8 @@ export class Cards {
   }
 
   toDeck(card, delay = 0) {
+    if (!card || card.dead) return;
+    this.leaving.add(card);
     this.fly(card, this.deckTop, this.deck.rotation.y, false, { dur: 0.45, delay, arc: 0.05, remove: true, ease: ease.inOut });
   }
 
@@ -206,6 +210,7 @@ export class Cards {
     }
     this.board.forEach((c) => this.kill(c));
     this.board = [];
+    for (const c of [...this.leaving]) this.kill(c);
   }
 }
 

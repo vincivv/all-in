@@ -11,13 +11,13 @@ import { Cards, Coins, Button, Keys, POT_POS } from './props.js';
 
 const VIEWS = {
   hero: { pos: new THREE.Vector3(0, 1.6, 2.6), look: new THREE.Vector3(0, 1.17, -0.6), fov: 55 },
-  elf: { pos: new THREE.Vector3(0.7, 1.95, 3.2), look: new THREE.Vector3(0, 1.0, -0.6), fov: 52 },
+  elf: { pos: new THREE.Vector3(0.72, 2.3, 3.1), look: new THREE.Vector3(0, 0.98, -0.6), fov: 52 },
 };
-// The game screen covers the top strip and the bottom fifth of the frame with its own panels.
-// Shots are composed for the band in between: its top edge and height as fractions of the frame.
-const BAND_TOP = 0.12;
-const BAND_H = 0.64;
-const FOCUS_FOV = 40;
+// The game screen lays its own panels over the top strip and the bottom of the frame.
+// Shots are composed for the band in between; these are the default panel depths in CSS px
+// (override with opts.insets = { top, bottom }).
+const INSETS = { top: 100, bottom: 190 };
+const BOARD_NEAR_Z = 0.33; // near edge of the community cards
 const DEFAULT_SEATS = [
   { id: 0, name: 'You', kind: 'hero' },
   { id: 1, name: 'Yeti', kind: 'yeti' },
@@ -59,6 +59,8 @@ export async function createScene(canvas, opts = {}) {
   const activeLight = new THREE.PointLight(0xffe2b0, 0, 1.9, 1.6);
   activeLight.position.set(0, TABLE_Y + 0.6, 0);
   scene.add(activeLight);
+  const eyeLight = new THREE.PointLight(0x8fa6d0, 1.6, 9, 1.3);
+  scene.add(eyeLight);
 
   const S = {
     seats: [],
@@ -69,6 +71,8 @@ export async function createScene(canvas, opts = {}) {
     speaker: -1,
     speakUntil: 0,
     quality: QUALITY[opts.quality] ? opts.quality : 'high',
+    insets: { top: Number(opts.insets?.top ?? INSETS.top) || 0, bottom: Number(opts.insets?.bottom ?? INSETS.bottom) || 0 },
+    cssH: 900,
     disposed: false,
     shake: 0,
     time: 0,
@@ -149,7 +153,8 @@ export async function createScene(canvas, opts = {}) {
       const a = S.actors[i];
       if (!a) continue;
       let target = null;
-      if (speaker >= 0 && speaker !== i) target = headPos(speaker, v1);
+      if (speaker === i && i !== 0) target = headPos(0, v1); // talk to the player
+      else if (speaker >= 0 && speaker !== i) target = headPos(speaker, v1);
       else if (S.active >= 0 && S.active !== i) target = headPos(S.active, v1);
       else if (S.active === i) target = v1.copy(tablePoint(i, 0.9, 0, 0.02));
       if (!target) {
@@ -161,6 +166,7 @@ export async function createScene(canvas, opts = {}) {
         target = st.stare && i !== 0 ? headPos(0, v1) : v1.copy(POT_POS).setY(TABLE_Y + 0.15);
       }
       a.lookAt = target ? (a._look || (a._look = new THREE.Vector3())).copy(target) : null;
+      a.viewer = i === 0 ? null : VIEWS[S.view].pos;
     }
   }
 
@@ -182,15 +188,57 @@ export async function createScene(canvas, opts = {}) {
       return fovFor(view.fov) * 0.94;
     }
     a.restHead(v3);
-    const top = v3.y + (a.rig.topAbove ?? 0.45) + 0.06;
-    const H = (top - (TABLE_Y - 0.3)) / BAND_H;
-    look.set(v3.x * 0.9, top + H * BAND_TOP - H / 2, v3.z * 0.9);
-    const D = H / (2 * Math.tan((FOCUS_FOV * Math.PI) / 360));
-    pos.copy(view.pos).sub(look);
-    pos.y *= 0.55;
-    const far = pos.length();
-    pos.multiplyScalar(Math.min(D, far) / Math.max(1e-3, far)).add(look);
-    return FOCUS_FOV;
+    const topY = v3.y + (a.rig.topAbove ?? 0.45) + 0.05;
+    // Stay in the chair: sink back a little, turn to the speaker and narrow the eyes.
+    // Aim a little inside of them, so the table stays in the shot.
+    const ax = v3.x * 0.8;
+    const az = v3.z * 0.8;
+    pos.copy(view.pos);
+    const me = S.actors[0];
+    if (me) {
+      const ex = me.seatPos.x - pos.x;
+      const ez = me.seatPos.z - pos.z;
+      const lx = ax - pos.x;
+      const lz = az - pos.z;
+      const clear = (ex * lz - ez * lx) / (Math.hypot(lx, lz) || 1);
+      if (Math.abs(clear) < 0.5) pos.x = me.seatPos.x - (view.pos.x - me.seatPos.x);
+    }
+    let dx = ax - pos.x;
+    let dz = az - pos.z;
+    let dh = Math.hypot(dx, dz) || 1;
+    pos.x -= (dx / dh) * 0.3;
+    pos.z -= (dz / dh) * 0.3;
+    pos.y -= 0.1;
+    dx = ax - pos.x;
+    dz = az - pos.z;
+    dh = Math.hypot(dx, dz) || 1;
+    // how far above the eye line the top of the head is, and how far below it the nearest
+    // community card is (points off to the side of the aim sit further from the eye line)
+    const off = (x, z) => {
+      const ex = x - pos.x;
+      const ez = z - pos.z;
+      return Math.max(0.2, (ex * dx + ez * dz) / dh);
+    };
+    const up = (topY - pos.y) / off(v3.x, v3.z);
+    const down = (pos.y - TABLE_Y) / Math.min(off(-0.4, BOARD_NEAR_Z), off(0, BOARD_NEAR_Z), off(0.4, BOARD_NEAR_Z));
+    const h = S.cssH || 900;
+    const fT = clamp(S.insets.top / h, 0, 0.3) + 0.02;
+    const fB = 1 - clamp(S.insets.bottom / h, 0, 0.45) - 0.025;
+    const kT = 1 - 2 * fT;
+    const kB = 2 * fB - 1;
+    // pitch p and half-angle t with: tan(aT - p) = kT t and tan(p - aB) = kB t
+    const span = Math.atan(up) + Math.atan(down);
+    let lo = 0.08;
+    let hi = 1.4;
+    for (let n = 0; n < 20; n++) {
+      const t = (lo + hi) / 2;
+      if (Math.atan(kT * t) + Math.atan(kB * t) < span) lo = t;
+      else hi = t;
+    }
+    const t = (lo + hi) / 2;
+    const pitch = Math.atan(up) - Math.atan(kT * t);
+    look.set(ax, pos.y + Math.tan(pitch) * dh, az);
+    return clamp((Math.atan(t) * 360) / Math.PI, 26, fovFor(view.fov));
   }
 
   function updateCamera(t, dt) {
@@ -222,6 +270,7 @@ export async function createScene(canvas, opts = {}) {
     camera.rotation.z += wobble(t * 0.15, 47) * 0.004 + wobble(t * 47, 48) * S.shake * 0.6;
     camera.fov = cam.fov;
     camera.updateProjectionMatrix();
+    eyeLight.position.copy(camera.position);
   }
 
   function updateActiveLight(dt) {
@@ -282,6 +331,7 @@ export async function createScene(canvas, opts = {}) {
     post.uniforms.uLevels.value = q.levels;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    S.cssH = h;
   }
 
   let ro = null;
