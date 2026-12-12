@@ -479,6 +479,7 @@ function buildKey(hex, style, glowTex) {
   g.add(halo);
   const light = new THREE.PointLight(hex, 0.3, 1.2, 2);
   g.add(light);
+  g.scale.setScalar(0.85);
   return { group: g, mat, halo, light };
 }
 
@@ -517,13 +518,14 @@ export class Keys {
     }
     const d = SEAT_DIRS[holder];
     const r = seatRight(holder);
-    const a = 0.5 + (i % 3) * 0.2;
+    const sign = holder === 1 ? 1 : -1;
+    const a = 0.42 + (i % 3) * 0.15;
     const row = Math.floor(i / 3);
-    const R = 0.98;
+    const R = 1.1;
     return out.set(
-      (d.x * Math.cos(a) - r.x * Math.sin(a)) * R,
-      TABLE_Y + 0.3 + row * 0.42,
-      (d.z * Math.cos(a) - r.z * Math.sin(a)) * R,
+      (d.x * Math.cos(a) + r.x * Math.sin(a) * sign) * R,
+      TABLE_Y + 0.27 + row * 0.36,
+      (d.z * Math.cos(a) + r.z * Math.sin(a) * sign) * R,
     );
   }
 
@@ -602,16 +604,15 @@ export class Keys {
     for (const k of this.keys.values()) {
       if (!k.group.visible) continue;
       if (!k.flying) {
-        const bob = Math.sin(t * 1.3 + k.phase) * 0.02;
+        const ty = k.home.y + Math.sin(t * 1.3 + k.phase) * 0.022;
         if (k.snap) {
-          k.group.position.copy(k.home);
+          k.group.position.set(k.home.x, ty, k.home.z);
           k.snap = false;
         } else {
           k.group.position.x = damp(k.group.position.x, k.home.x, 4, dt);
           k.group.position.z = damp(k.group.position.z, k.home.z, 4, dt);
-          k.group.position.y = damp(k.group.position.y, k.home.y, 4, dt);
+          k.group.position.y = damp(k.group.position.y, ty, 6, dt);
         }
-        k.group.position.y += bob * dt * 3;
         k.group.rotation.y += dt * 0.7;
         k.boost = Math.max(0, k.boost - dt * 1.2);
       }

@@ -81,9 +81,9 @@ export class Tweens {
 // Table geometry helpers. A seat is described by its unit direction from the table centre.
 export const SEAT_DIRS = [
   new THREE.Vector3(0, 0, 1),                      // 0: camera side
-  new THREE.Vector3(-0.977, 0, -0.211).normalize(), // 1: left
+  new THREE.Vector3(-0.898, 0, -0.439).normalize(), // 1: left
   new THREE.Vector3(0, 0, -1),                     // 2: across
-  new THREE.Vector3(0.977, 0, -0.211).normalize(),  // 3: right
+  new THREE.Vector3(0.898, 0, -0.439).normalize(),  // 3: right
 ];
 
 // The player's right-hand direction when facing the table centre.

@@ -89,7 +89,7 @@ export function createPost(renderer) {
     tScene: { value: target.texture },
     uRes: { value: new THREE.Vector2(16, 16) },
     uTime: { value: 0 },
-    uExposure: { value: 1.0 },
+    uExposure: { value: 1.15 },
     uGrain: { value: 0.07 },
     uLevels: { value: 28 },
     uVignette: { value: 0.85 },

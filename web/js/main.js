@@ -111,14 +111,23 @@ function buildPlates() {
     tag.append(top, mood, make('div', 'did'), make('div', 'pkeys'), make('div', 'shown'));
     plate.append(bubble, tag);
     $('#plates').append(plate);
-    plates[id] = { plate, bubble, coins: top.lastChild, tilt: tilt.firstChild, feel: mood.lastChild, did: tag.children[2], keys: tag.children[3], shown: tag.children[4], timer: null };
+    plates[id] = { plate, bubble, tag, coins: top.lastChild, tilt: tilt.firstChild, feel: mood.lastChild, did: tag.children[2], keys: tag.children[3], shown: tag.children[4], timer: null };
   }
 }
 function placePlates() {
+  const blocks = ['#clock', '#workshop', '#board-panel'].map((selector) => $(selector).getBoundingClientRect());
   for (const id of VILLAINS) {
-    if (!plates[id]) continue;
+    const entry = plates[id];
+    if (!entry) continue;
     const spot = scene.screenPos(id) || flatScene().screenPos(id);
-    plates[id].plate.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(Math.max(150, spot.y))}px)`;
+    entry.plate.classList.toggle('gone', spot.visible === false);
+    const half = entry.tag.offsetWidth / 2 + 8, tall = entry.tag.offsetHeight + 10;
+    const x = Math.max(half, Math.min(innerWidth - half, spot.x));
+    let y = Math.max(tall + 8, Math.min(innerHeight * 0.62, spot.y));
+    for (const block of blocks) {
+      if (x + half > block.left && x - half < block.right && y - tall < block.bottom + 6) y = block.bottom + tall + 6;
+    }
+    entry.plate.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
   requestAnimationFrame(placePlates);
 }
@@ -167,15 +176,17 @@ function showBoard(cards) {
   state.board = cards.slice();
   scene.setBoard(cards);
 }
+const SHORT = { sleigh: 'Sleigh', naughty_list: 'List', reindeer_stable: 'Stable', chimney_map: 'Map', wrap_line: 'Wrap', cookie_oven: 'Oven' };
 function showWorkshop(event, movedKey) {
   if (!event.services) return;
   state.holders = event.holders || state.holders;
-  const list = $('#services');
-  list.replaceChildren(...event.services.map((service) => {
+  $('#services').replaceChildren(...event.services.map((service) => {
     const row = make('li', service.online ? 'on' : '');
     if (service.key === movedKey) row.classList.add('moved');
-    const name = make('span', '', service.runs); name.style.color = KEY_COLOR[service.key];
-    row.append(make('span', 'dot'), name, make('span', 'who', service.online ? 'running' : `held by ${nameOf(service.holder).replace('The ', '').replace('Count ', '')}`));
+    const lamp = make('span', 'lamp'); lamp.style.color = KEY_COLOR[service.key];
+    const holder = nameOf(service.holder).replace('The ', '').replace('Count ', '');
+    row.title = `${service.runs}: ${service.online ? 'running, its key is home' : `dark, ${holder} holds ${service.name}`}`;
+    row.append(lamp, make('b', '', SHORT[service.key] || service.key), make('span', 'who', service.online ? 'running' : holder));
     return row;
   }));
   $('#online').textContent = `${event.services.filter((service) => service.online).length} of 6 running`;
@@ -236,7 +247,7 @@ const on = {
     syncStacks(Object.fromEntries(event.seats.map((seat) => [seat.id, seat.stack])));
     showWorkshop(event);
     showBrain(event.brain);
-    $('#vault-kind').textContent = event.vault === '1password' ? 'live vaults' : 'stand-in vault';
+    $('#vault-kind').textContent = event.vault === '1password' ? '1Password: live vaults' : '1Password: stand-in';
     $('#vault-kind').classList.toggle('real', event.vault === '1password');
     $('#talk-log').replaceChildren(); $('#minds-list').replaceChildren(make('li', 'dim', 'Shown after each hand.'));
     $('#board').replaceChildren(); $('#my-cards').replaceChildren(); state.board = [];
@@ -277,7 +288,9 @@ const on = {
   say(event) {
     speak(event.seat, event.text, event.ms, event.stand_in);
     scene.speak(event.seat, event.ms);
-    if (event.seat !== 'hero' || state.mode === 'helper') scene.focus(event.seat === 'hero' ? null : event.seat);
+    scene.focus(event.seat === 'hero' ? null : event.seat);
+    clearTimeout(state.focusTimer);
+    state.focusTimer = setTimeout(() => scene.focus(null), event.ms + 400);
     sound.talk(state.seats[event.seat] ? state.seats[event.seat].pitch : 200, event.text, event.ms);
     log(event.seat, event.text, event.to);
   },
@@ -322,6 +335,7 @@ const on = {
     for (const [id, cards] of Object.entries(event.shown || {})) {
       scene.revealHole(id, cards);
       if (plates[id]) { plates[id].shown.replaceChildren(...cards.map((code) => cardNode(code, 'mini'))); did(id, event.hands[id]); }
+      else if (id === 'hero') $('#waiting').textContent = event.hands.hero;
     }
     const main = event.pots[0];
     const winners = main.winners;
@@ -372,7 +386,7 @@ const on = {
     const row = make('li', event.real ? (event.ok ? 'real' : 'fail') : '', event.ms ? `${event.text} (${event.ms} ms)` : event.text);
     row.title = event.text;
     $('#vault-feed').prepend(row);
-    while ($('#vault-feed').children.length > 5) $('#vault-feed').lastChild.remove();
+    while ($('#vault-feed').children.length > 2) $('#vault-feed').lastChild.remove();
   },
   approval_request(event) {
     $('#approval-cards').replaceChildren(...event.cards.map((code) => cardNode(code)), make('span', '', ` ${event.hand}, ${Math.round(event.equity * 100)}% to win, ${event.coins} coins at risk`));
@@ -397,7 +411,7 @@ const on = {
     }));
     const lines = Object.entries(event.stats.lines).map(([id, count]) => `${nameOf(id)} ${count}`).join(', ');
     const peaks = VILLAINS.map((id) => `${nameOf(id)} ${event.stats.peak_tilt[id]}`).join(', ');
-    $('#end-stats').textContent = `Lines spoken: ${lines}. Highest tilt: ${peaks}. Keys changed hands ${event.stats.key_moves.length} times. Cards: "${event.seed}".`;
+    $('#end-stats').textContent = `Lines spoken: ${lines}. Highest tilt: ${peaks}. Keys changed hands ${event.stats.key_moves.length === 1 ? 'once' : `${event.stats.key_moves.length} times`}. Cards: "${event.seed}".`;
     showBrain(event.brain);
     event.result === 'lost' || event.result === 'dawn' ? sound.lose() : sound.win();
     setTimeout(() => $('#end').classList.remove('hidden'), 1800);
@@ -449,7 +463,10 @@ function connect() {
     const event = JSON.parse(message.data);
     try { if (on[event.type]) on[event.type](event); } catch (problem) { console.error(event.type, problem); }
   };
-  socket.onclose = () => { toast('Lost the connection to the table. Reconnecting.'); setTimeout(connect, 1500); };
+  socket.onclose = (event) => {
+    if (event.code === 4401) { location.href = '/login'; return; }
+    toast('Lost the connection to the table. Reconnecting.'); setTimeout(connect, 1500);
+  };
 }
 function startNight(seed) {
   replayRun += 1; document.body.classList.remove('replay');
@@ -547,4 +564,4 @@ connect();
 requestAnimationFrame(placePlates);
 tellStory().catch(() => $('#choices').classList.remove('hidden'));
 listRuns().catch(() => {});
-loadScene().then((made) => { scene = made; if (Object.keys(state.seats).length) scene.setSeats(Object.values(state.seats).map((seat) => ({ id: seat.id, name: seat.name, kind: seat.kind }))); });
+loadScene().then((made) => { scene = made; window.__scene = made; if (Object.keys(state.seats).length) scene.setSeats(Object.values(state.seats).map((seat) => ({ id: seat.id, name: seat.name, kind: seat.kind }))); });

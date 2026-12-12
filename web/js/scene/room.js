@@ -79,7 +79,7 @@ export function createRoom(scene) {
 
   // ---------------------------------------------------------------- hanging lamp
   const lamp = new THREE.Group();
-  lamp.position.set(0, CEIL_Y, 0);
+  lamp.position.set(0, CEIL_Y + 0.34, 0);
   g.add(lamp);
   put(new THREE.CylinderGeometry(0.008, 0.008, 0.84, 5), std({ color: 0x0c0a08 }), 0, -0.42, 0, lamp, false);
   const shadeGeo = new THREE.CylinderGeometry(0.07, 0.36, 0.22, 14, 1, true);
@@ -93,11 +93,11 @@ export function createRoom(scene) {
   const bulbGlow = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTex, color: new THREE.Color(1.6, 1.1, 0.5), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false,
   }));
-  bulbGlow.scale.set(0.9, 0.9, 1);
+  bulbGlow.scale.set(0.7, 0.7, 1);
   bulbGlow.position.set(0, -0.99, 0);
   lamp.add(bulbGlow);
 
-  const spot = new THREE.SpotLight(0xffd29a, 34, 7.5, 1.02, 0.6, 1.6);
+  const spot = new THREE.SpotLight(0xffd29a, 34, 7.5, 1.2, 0.75, 1.6);
   spot.position.set(0, -0.96, 0);
   spot.castShadow = true;
   spot.shadow.mapSize.set(1024, 1024);
@@ -107,7 +107,7 @@ export function createRoom(scene) {
   spot.shadow.normalBias = 0.02;
   lamp.add(spot);
   const spotTarget = new THREE.Object3D();
-  spotTarget.position.set(0, -3.2, 0);
+  spotTarget.position.set(0, -3.6, 0);
   lamp.add(spotTarget);
   spot.target = spotTarget;
 
@@ -133,15 +133,15 @@ export function createRoom(scene) {
         gl_FragColor = vec4(uColor * a, a);
       }`,
   });
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.2, 28, 1, true), coneMat);
-  cone.position.set(0, -0.97 - 0.6, 0);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.55, 28, 1, true), coneMat);
+  cone.position.set(0, -0.97 - 0.775, 0);
   lamp.add(cone);
 
   const DUST = 110;
   const dustBase = new Float32Array(DUST * 4);
   const dustPos = new Float32Array(DUST * 3);
   for (let i = 0; i < DUST; i++) {
-    const h = 0.1 + rnd() * 1.05;
+    const h = 0.15 + rnd() * 1.35;
     const a = rnd() * Math.PI * 2;
     const rr = Math.sqrt(rnd()) * h * 1.15;
     dustBase[i * 4] = Math.cos(a) * rr;
@@ -199,56 +199,57 @@ export function createRoom(scene) {
   g.add(windowLight);
 
   // ---------------------------------------------------------------- fireplace (back wall, right)
-  const FX = 1.5;
+  const FX = 0;
   const stone = std({ map: stoneTexture([2, 1]), color: 0xb0a89c });
   const stoneTall = std({ map: stoneTexture([2, 2]), color: 0x9c948a });
-  box(1.7, 0.3, 0.75, stone, FX, 0.15, BACK_Z + 0.375);
-  box(0.3, 0.95, 0.5, stone, FX - 0.68, 0.775, BACK_Z + 0.25);
-  box(0.3, 0.95, 0.5, stone, FX + 0.68, 0.775, BACK_Z + 0.25);
-  box(1.66, 0.3, 0.5, stone, FX, 1.4, BACK_Z + 0.25);
-  box(1.86, 0.07, 0.64, darkWood, FX, 1.585, BACK_Z + 0.32);
-  box(1.5, CEIL_Y - 1.62, 0.4, stoneTall, FX, 1.62 + (CEIL_Y - 1.62) / 2, BACK_Z + 0.2);
-  box(1.06, 0.95, 0.04, std({ color: 0x050403 }), FX, 0.775, BACK_Z + 0.03);
+  box(2.2, 0.58, 0.75, stone, FX, 0.29, BACK_Z + 0.375);
+  box(0.34, 0.95, 0.5, stone, FX - 0.93, 1.055, BACK_Z + 0.25);
+  box(0.34, 0.95, 0.5, stone, FX + 0.93, 1.055, BACK_Z + 0.25);
+  box(2.2, 0.3, 0.5, stone, FX, 1.68, BACK_Z + 0.25);
+  box(2.4, 0.07, 0.64, darkWood, FX, 1.865, BACK_Z + 0.32);
+  box(1.9, CEIL_Y - 1.9, 0.4, stoneTall, FX, 1.9 + (CEIL_Y - 1.9) / 2, BACK_Z + 0.2);
+  box(1.54, 0.95, 0.04, std({ color: 0x120a06 }), FX, 1.055, BACK_Z + 0.03);
   const char = std({ color: 0x0d0806 });
-  const log1 = put(new THREE.CylinderGeometry(0.07, 0.075, 0.72, 6), char, FX, 0.39, BACK_Z + 0.3);
+  const log1 = put(new THREE.CylinderGeometry(0.07, 0.075, 1.1, 6), char, FX, 0.67, BACK_Z + 0.3);
   log1.rotation.z = Math.PI / 2;
-  const log2 = put(new THREE.CylinderGeometry(0.06, 0.07, 0.6, 6), char, FX - 0.05, 0.45, BACK_Z + 0.2);
+  const log2 = put(new THREE.CylinderGeometry(0.06, 0.07, 0.6, 6), char, FX - 0.05, 0.73, BACK_Z + 0.2);
   log2.rotation.set(0.2, 0.5, Math.PI / 2);
   const embers = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 16; i++) {
     const m = hdr(3, 0.8, 0.1);
-    const e = put(new THREE.IcosahedronGeometry(0.035 + rnd() * 0.04, 0), m, FX + (rnd() - 0.5) * 0.7, 0.33 + rnd() * 0.05, BACK_Z + 0.22 + rnd() * 0.3, g, false);
+    const e = put(new THREE.IcosahedronGeometry(0.035 + rnd() * 0.04, 0), m, FX + (rnd() - 0.5) * 1.35, 0.61 + rnd() * 0.05, BACK_Z + 0.22 + rnd() * 0.3, g, false);
     e.scale.y = 0.6;
     embers.push({ m, phase: rnd() * 10, speed: 0.6 + rnd() * 1.6 });
   }
   const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.0, 0.15), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const flames = [];
   for (let i = 0; i < 2; i++) {
-    const f = put(new THREE.ConeGeometry(0.06, 0.24, 5), flameMat, FX - 0.12 + i * 0.26, 0.5, BACK_Z + 0.27, g, false);
+    const f = put(new THREE.ConeGeometry(0.06, 0.24, 5), flameMat, FX - 0.52 + i * 1.02, 0.78, BACK_Z + 0.27, g, false);
     flames.push(f);
   }
-  const fireLight = new THREE.PointLight(0xff5a1e, 5, 6, 1.8);
-  fireLight.position.set(FX, 0.62, BACK_Z + 0.75);
+  const fireLight = new THREE.PointLight(0xff5a1e, 9, 6.5, 1.7);
+  fireLight.position.set(FX, 0.95, BACK_Z + 0.8);
   g.add(fireLight);
 
   // stockings on the mantel
   const sock = (x, color) => {
     const m = std({ color, roughness: 1 });
     const white = std({ color: 0xd8d2c4, roughness: 1 });
-    box(0.11, 0.26, 0.035, m, x, 1.39, BACK_Z + 0.66);
-    box(0.19, 0.1, 0.035, m, x + 0.04, 1.26, BACK_Z + 0.66);
-    box(0.13, 0.07, 0.045, white, x, 1.52, BACK_Z + 0.66);
+    box(0.11, 0.26, 0.035, m, x, 1.67, BACK_Z + 0.66);
+    box(0.19, 0.1, 0.035, m, x + 0.04, 1.54, BACK_Z + 0.66);
+    box(0.13, 0.07, 0.045, white, x, 1.8, BACK_Z + 0.66);
   };
-  sock(FX - 0.52, 0x8c1a1c);
-  sock(FX - 0.02, 0x1f5c30);
-  sock(FX + 0.5, 0x8c1a1c);
+  sock(FX - 0.85, 0x8c1a1c);
+  sock(FX - 0.5, 0x1f5c30);
+  sock(FX + 0.55, 0x8c1a1c);
+  sock(FX + 0.9, 0xc9c2b0);
   // a candle stub on the mantel
-  box(0.05, 0.1, 0.05, std({ color: 0xcfc6a8 }), FX + 0.72, 1.67, BACK_Z + 0.4);
-  const candle = put(new THREE.SphereGeometry(0.018, 5, 4), hdr(4, 2.4, 0.8), FX + 0.72, 1.745, BACK_Z + 0.4, g, false);
+  box(0.05, 0.1, 0.05, std({ color: 0xcfc6a8 }), FX + 1.0, 1.95, BACK_Z + 0.4);
+  const candle = put(new THREE.SphereGeometry(0.018, 5, 4), hdr(4, 2.4, 0.8), FX + 1.0, 2.025, BACK_Z + 0.4, g, false);
 
   // ---------------------------------------------------------------- clock (behind the far seat)
   const clock = new THREE.Group();
-  clock.position.set(0, 2.2, BACK_Z + 0.05);
+  clock.position.set(1.72, 2.12, BACK_Z + 0.05);
   g.add(clock);
   const clockTex = clockTexture();
   const face = new THREE.Mesh(new THREE.CircleGeometry(0.26, 20), std({ map: clockTex, emissive: 0xffffff, emissiveMap: clockTex, emissiveIntensity: 0.16 }));
@@ -267,14 +268,14 @@ export function createRoom(scene) {
   minHand.add(mh);
   clock.add(hourHand, minHand);
   // a short pendulum case under it
-  box(0.16, 0.3, 0.06, std({ color: 0x20140c }), 0, 1.78, BACK_Z + 0.04);
+  box(0.16, 0.3, 0.06, std({ color: 0x20140c }), 1.72, 1.7, BACK_Z + 0.04);
 
   // ---------------------------------------------------------------- string of bulbs
   const anchors = [
-    [-2.66, 2.76, BACK_Z + 0.07], [-0.72, 2.86, BACK_Z + 0.07], [0.7, 2.82, BACK_Z + 0.07],
-    [0.74, 2.66, BACK_Z + 0.44], [2.26, 2.68, BACK_Z + 0.44], [2.66, 2.74, BACK_Z + 0.1],
+    [-2.66, 2.76, BACK_Z + 0.07], [-0.98, 2.84, BACK_Z + 0.07], [-0.96, 2.72, BACK_Z + 0.44],
+    [0.96, 2.72, BACK_Z + 0.44], [0.98, 2.84, BACK_Z + 0.07], [2.66, 2.76, BACK_Z + 0.07],
   ];
-  const sags = [0.3, 0.26, 0.02, 0.2, 0.03];
+  const sags = [0.3, 0.02, 0.24, 0.02, 0.3];
   const pts = [];
   for (let i = 0; i < anchors.length - 1; i++) {
     const a = anchors[i], b = anchors[i + 1];
@@ -308,9 +309,9 @@ export function createRoom(scene) {
     bulbs.push({ m, halo, col, dead, flicker: i % 7 === 2 || i % 11 === 6, phase: rnd() * 20, level: 1 });
   }
   const bulbLightA = new THREE.PointLight(0xff7a55, 0.9, 4.5, 1.8);
-  bulbLightA.position.set(-0.9, 2.5, BACK_Z + 0.5);
+  bulbLightA.position.set(-1.6, 2.45, BACK_Z + 0.5);
   const bulbLightB = new THREE.PointLight(0x66e0a0, 0.7, 4.5, 1.8);
-  bulbLightB.position.set(1.4, 2.45, BACK_Z + 0.8);
+  bulbLightB.position.set(1.6, 2.45, BACK_Z + 0.5);
   g.add(bulbLightA, bulbLightB);
 
   // ---------------------------------------------------------------- scrawny tree (back left corner)
@@ -369,13 +370,13 @@ export function createRoom(scene) {
   void barrel;
 
   // ---------------------------------------------------------------- fill lights
-  const hemi = new THREE.HemisphereLight(0x23365e, 0x0a0705, 0.5);
+  const hemi = new THREE.HemisphereLight(0x23365e, 0x0a0705, 0.8);
   g.add(hemi);
   const moon = new THREE.DirectionalLight(0x3d5fa0, 0.55);
   moon.position.set(-2.5, 3, -4.5);
   g.add(moon);
   // light bounced back up off the felt, so faces are lit from below
-  const bounce = new THREE.PointLight(0xd9e2a8, 1.1, 3.6, 1.6);
+  const bounce = new THREE.PointLight(0xe6dcae, 2.6, 4.6, 1.5);
   bounce.position.set(0, TABLE_Y + 0.22, 0);
   g.add(bounce);
 
@@ -394,7 +395,7 @@ export function createRoom(scene) {
     windowLight.color.copy(nightLight).lerp(dawnLight, t);
     windowLight.intensity = lerp(5, 22, t);
     frostMat.color.setRGB(lerp(0.7, 1.5, t), lerp(0.8, 1.2, t), lerp(1.0, 1.0, t));
-    hemi.intensity = lerp(0.5, 1.0, t);
+    hemi.intensity = lerp(0.8, 1.3, t);
     tmpC.setRGB(lerp(0.137, 0.5, t), lerp(0.21, 0.36, t), lerp(0.37, 0.34, t));
     hemi.color.copy(tmpC);
     moon.intensity = lerp(0.55, 0.25, t);
@@ -437,7 +438,7 @@ export function createRoom(scene) {
     snowGeo.attributes.position.needsUpdate = true;
 
     const fl = 0.75 + wobble(t * 3.1, 5) * 0.2 + wobble(t * 11, 6) * 0.08;
-    fireLight.intensity = 5 * fl * lerp(1, 0.6, dawn);
+    fireLight.intensity = 9 * fl * lerp(1, 0.6, dawn);
     for (const e of embers) {
       const k = 0.55 + 0.45 * Math.sin(t * e.speed + e.phase);
       e.m.color.setRGB(3.2 * k + 0.4, 0.7 * k * k + 0.05, 0.08 * k);
@@ -445,7 +446,7 @@ export function createRoom(scene) {
     flames.forEach((f, i) => {
       const k = 0.5 + 0.5 * wobble(t * 6 + i * 3, 8 + i);
       f.scale.set(0.8 + k * 0.4, 0.4 + k * 0.9, 0.8 + k * 0.4);
-      f.position.y = 0.44 + f.scale.y * 0.12;
+      f.position.y = 0.72 + f.scale.y * 0.12;
     });
     candle.scale.setScalar(1 + wobble(t * 8, 9) * 0.25);
 

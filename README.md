@@ -14,11 +14,13 @@ Challenge: **Santa's Chief of Staff** ("Coordinate a team of agents to get the w
 - **Keys live in 1Password.** Each player has a vault. A key is an item whose value is generated inside 1Password and never read by the game. A player who loses every coin pays with a key: the item moves to the winner's vault. A workshop machine runs only while it can read its key from the workshop vault ([scripts/workshop_service.py](scripts/workshop_service.py)).
 - **Cards are sealed in 1Password.** Each player's two cards go into that player's own vault, and a character's prompt is built only from what its own vault returns. No model ever holds another player's cards, so none can leak them.
 - **Santa stays in charge.** In helper mode Ace has to ask before going all in, and code enforces it.
+- **A key can be given, not only won.** Each character secretly wants something. If you or Ace find out what and truly give it, the model may hand a key over freely. Code only keeps it rare (once per character, never while angry, never to a stranger).
+- **Keys put agents back to work.** When the wrapping-line key comes home, the shopping elf from the starter doc runs again with secrets from the same 1Password Environment.
 
 ## Run it
 
 ```bash
-pip install fastapi uvicorn httpx
+pip install -r requirements.txt
 ```
 
 With a 1Password Environment that holds `XAI_API_KEY` (the starter doc's `santa-elf` Environment works):
@@ -37,6 +39,14 @@ Check the 1Password side on your own account (creates five `allin-` vaults, move
 python3 -m server.vault check
 ```
 
+Does the talking matter? Play the same nights twice, Ace silent and Ace talking, and count keys (needs a Grok key):
+
+```bash
+op run --environment <environmentID> -- python3 -m scripts.compare --nights 8 --hands 8
+```
+
+Every night played on screen is recorded in `runs/` and can be replayed from the title screen, which is the backup if the network drops on stage.
+
 Tests (no network needed):
 
 ```bash
@@ -52,6 +62,7 @@ python3 -m unittest discover -s tests
 | `XAI_HELPER_MODEL` | `grok-4.7` | model for Ace |
 | `ALLIN_VAULT` | `auto` | `memory` forces the stand-in vault |
 | `ALLIN_SEAL_CARDS` | `1` | `0` keeps keys in 1Password but not cards (fewer calls) |
+| `TABLE_USERNAME`, `TABLE_PASSWORD` | none | set both and the table asks for a sign-in at `/login` |
 
 ## Also in this repo
 

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All In: scene test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font: 12px/1.3 ui-monospace, Menlo, monospace; color: #e8dcc0; }
+  #wrap { position: fixed; inset: 0; }
+  #strip { position: fixed; left: 8px; top: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; z-index: 5; }
+  #strip button { background: #1b140e; color: #e8dcc0; border: 1px solid #5a4630; padding: 3px 7px; font: inherit; cursor: pointer; }
+  #strip button:hover { background: #33251a; }
+  #stat { position: fixed; right: 8px; bottom: 8px; z-index: 5; background: rgba(0,0,0,.5); padding: 2px 6px; }
+  .tag { position: fixed; transform: translate(-50%, -100%); background: rgba(0,0,0,.55); border: 1px solid #5a4630; padding: 1px 5px; pointer-events: none; z-index: 4; white-space: nowrap; }
+  body.clean #strip, body.clean #stat, body.clean .tag { display: none; }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="strip"></div>
+<div id="stat"></div>
+<script type="module">
+import { createScene } from './js/scene/index.js';
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const scene = await createScene(document.getElementById('c'));
+window.sceneApi = scene;
+
+let kind0 = 'hero';
+const seats = () => [
+  { id: 'ace', name: kind0 === 'elf' ? 'Ace' : 'You', kind: kind0 },
+  { id: 'yeti', name: 'The Yeti', kind: 'yeti' },
+  { id: 'krampus', name: 'Krampus', kind: 'krampus' },
+  { id: 'dracula', name: 'Count Dracula', kind: 'dracula' },
+];
+const KEYS = { ace: ['cookie_oven'], yeti: ['wrap_line', 'reindeer_stable'], krampus: ['sleigh', 'naughty_list'], dracula: ['chimney_map'] };
+let tilt = 0;
+let dawn = 0;
+let focusI = -1;
+
+const steps = {
+  'Seats': () => { scene.setSeats(seats()); scene.setKeys(KEYS); ['ace', 'yeti', 'krampus', 'dracula'].forEach((s) => scene.setStack(s, 40)); scene.setButton('yeti'); tilt = 0; },
+  'Hero/Elf': () => { kind0 = kind0 === 'hero' ? 'elf' : 'hero'; steps['Seats'](); },
+  'Deal': async () => { scene.dealHole('ace', ['Ks', 'Jh']); await wait(250); scene.dealHole('yeti', null); await wait(250); scene.dealHole('krampus', null); await wait(250); scene.dealHole('dracula', null); },
+  'Bets': async () => {
+    scene.setActive('yeti'); scene.setBet('yeti', 4); scene.setStack('yeti', 36); await wait(700);
+    scene.setActive('krampus'); scene.react('krampus', 'think'); await wait(900); scene.setBet('krampus', 8); scene.setStack('krampus', 32); await wait(700);
+    scene.setActive('dracula'); scene.foldHole('dracula'); await wait(700);
+    scene.setActive('ace'); scene.setBet('ace', 8); scene.setStack('ace', 32); await wait(700);
+    scene.setActive(null);
+    ['ace', 'yeti', 'krampus', 'dracula'].forEach((s) => scene.setBet(s, 0)); scene.setPot(20);
+  },
+  'Flop': () => scene.setBoard(['Kh', '7c', '2c']),
+  'Turn': () => scene.setBoard(['Kh', '7c', '2c', 'Td']),
+  'River': () => scene.setBoard(['Kh', '7c', '2c', 'Td', 'As']),
+  'Speak': () => { scene.speak('krampus', 2600); },
+  'Speak yeti': () => { scene.speak('yeti', 2200); },
+  'Speak drac': () => { scene.speak('dracula', 2200); },
+  'Mood+': () => { tilt = Math.min(1, tilt + 0.34); ['yeti', 'krampus', 'dracula'].forEach((s) => scene.setMood(s, { tilt, feeling: 'unfair' })); },
+  'Mood 0': () => { tilt = 0; ['yeti', 'krampus', 'dracula'].forEach((s) => scene.setMood(s, { tilt: 0, feeling: 'calm' })); },
+  'All in': () => { scene.react('krampus', 'allin'); scene.setBet('krampus', 32); scene.setStack('krampus', 0); },
+  'Slam': () => scene.react('yeti', 'slam'),
+  'Laugh': () => scene.react('dracula', 'laugh'),
+  'Win/Lose': () => { scene.react('krampus', 'lose'); scene.react('yeti', 'win'); },
+  'Reveal': async () => { scene.revealHole('krampus', ['9c', '4c']); await wait(500); scene.revealHole('yeti', ['Ad', 'Qh']); },
+  'Collect': () => { scene.setBet('krampus', 0); scene.setPot(52); setTimeout(() => { scene.collectPot(['ace']); setTimeout(() => scene.setStack('ace', 84), 900); }, 700); },
+  'Move key': () => { scene.moveKey('sleigh', 'ace'); },
+  'Stake key': () => { scene.moveKey('naughty_list', 'pot'); },
+  'Eliminate': () => scene.eliminate('krampus'),
+  'Dawn': () => { dawn = dawn >= 1 ? 0 : Math.min(1, dawn + 0.34); scene.setDawn(dawn); },
+  'Focus': () => { focusI = focusI >= 3 ? -1 : focusI + 1; scene.focus(focusI < 0 ? null : ['ace', 'yeti', 'krampus', 'dracula'][focusI]); },
+  'Clear': () => scene.clearHand(),
+  'Quality': () => { steps.q = steps.q === 'low' ? 'high' : 'low'; scene.setQuality(steps.q); },
+  'Tags': () => { showTags = !showTags; },
+  'Auto': async () => {
+    steps['Seats'](); await wait(900);
+    await steps['Deal'](); await wait(1300);
+    await steps['Bets'](); await wait(900);
+    steps['Flop'](); await wait(1500);
+    steps['Speak'](); await wait(1500);
+    steps['Mood+'](); steps['Mood+'](); await wait(1200);
+    steps['Turn'](); await wait(900);
+    steps['Slam'](); await wait(1200);
+    steps['River'](); await wait(900);
+    steps['All in'](); await wait(1700);
+    await steps['Reveal'](); await wait(1800);
+    steps['Win/Lose'](); steps['Collect'](); await wait(2200);
+    steps['Move key'](); await wait(2000);
+    steps['Eliminate'](); await wait(1500);
+    scene.setDawn(1);
+  },
+};
+window.steps = steps;
+
+const strip = document.getElementById('strip');
+for (const name of Object.keys(steps)) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => steps[name]();
+  strip.appendChild(b);
+}
+
+// name tags placed with screenPos, to check that call
+let showTags = true;
+const tags = seats().map((s) => { const d = document.createElement('div'); d.className = 'tag'; d.textContent = s.id; document.body.appendChild(d); return d; });
+const stat = document.getElementById('stat');
+function tick() {
+  seats().forEach((s, i) => {
+    const p = scene.screenPos(s.id);
+    tags[i].style.display = showTags && p.visible ? 'block' : 'none';
+    tags[i].style.left = p.x + 'px';
+    tags[i].style.top = p.y + 'px';
+  });
+  const st = scene.stats();
+  stat.textContent = `${st.fps} fps · ${st.calls} calls · ${st.triangles} tris`;
+  requestAnimationFrame(tick);
+}
+tick();
+steps['Seats']();
+if (location.hash === '#clean') { document.body.classList.add('clean'); showTags = false; }
+</script>
+</body>
+</html>

@@ -7,8 +7,11 @@ import asyncio
 import json
 import os
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+import secrets
+from urllib.parse import parse_qs
+
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .brain import Brain
@@ -20,6 +23,51 @@ WEB = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
 app = FastAPI(title="All In")
 brain = Brain()
 vault_state = {"ready": False, "detail": "checking"}
+
+
+# -- the door ------------------------------------------------------------------------------
+# Set TABLE_USERNAME and TABLE_PASSWORD (from the 1Password Environment) and the table asks for
+# a sign-in. That is how a Grok Bot takes the chair: 1Password fills the login for it, and the
+# bot never sees the password. With neither set, the door is open (local play).
+DOOR_USER = os.environ.get("TABLE_USERNAME", "")
+DOOR_PASS = os.environ.get("TABLE_PASSWORD", "")
+seated = set()
+OPEN_PATHS = ("/login", "/css/style.css")
+LOGIN_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>All In: the door</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/css/style.css"></head>
+<body><div class="overlay"><form class="card" method="post" action="/login">
+<h1 style="font-size:40px">ALL IN</h1><p class="tag">The Frozen Antler, back room. Members only.</p>
+<p style="color:#d4402f">__ERROR__</p>
+<label for="username">Name</label><input id="username" name="username" autocomplete="username" autofocus>
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password">
+<button class="hot big" type="submit">knock</button></form></div></body></html>"""
+
+
+@app.middleware("http")
+async def door(request: Request, call_next):
+    if DOOR_PASS and request.url.path not in OPEN_PATHS and request.cookies.get("seat") not in seated:
+        if request.url.path.startswith("/api"):
+            return JSONResponse({"error": "sign in at /login first"}, status_code=401)
+        return RedirectResponse("/login", status_code=303)
+    return await call_next(request)
+
+
+@app.get("/login")
+async def login_page():
+    return HTMLResponse(LOGIN_PAGE.replace("__ERROR__", ""))
+
+
+@app.post("/login")
+async def login(request: Request):
+    form = parse_qs((await request.body()).decode(errors="replace"))
+    name, password = form.get("username", [""])[0], form.get("password", [""])[0]
+    if DOOR_PASS and secrets.compare_digest(name, DOOR_USER) and secrets.compare_digest(password, DOOR_PASS):
+        token = secrets.token_urlsafe(24)
+        seated.add(token)
+        response = RedirectResponse("/", status_code=303)
+        response.set_cookie("seat", token, httponly=True, samesite="lax")
+        return response
+    return HTMLResponse(LOGIN_PAGE.replace("__ERROR__", "The door stays shut. Wrong name or password."), status_code=401)
 
 
 @app.on_event("startup")
@@ -78,6 +126,9 @@ async def api_run(name: str):
 
 @app.websocket("/ws")
 async def table_socket(socket: WebSocket):
+    if DOOR_PASS and socket.cookies.get("seat") not in seated:
+        await socket.close(code=4401)
+        return
     await socket.accept()
     night, task = None, None
     lock = asyncio.Lock()

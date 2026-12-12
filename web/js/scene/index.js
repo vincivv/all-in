@@ -1,0 +1,423 @@
+// All In: the 3D tavern. createScene(canvas) returns the object the game screen drives.
+// Every method is safe to call at any time, in any order, with ids it has never heard of.
+import * as THREE from 'three';
+import {
+  TABLE_Y, SEAT_R, SEAT_DIRS, seatYaw, tablePoint, Tweens, damp, clamp, lerp, wobble, mulberry,
+} from './util.js';
+import { createPost } from './post.js';
+import { createRoom } from './room.js';
+import { buildCharacter, Actor } from './characters.js';
+import { Cards, Coins, Button, Keys, POT_POS } from './props.js';
+
+const VIEWS = {
+  hero: { pos: new THREE.Vector3(0, 1.55, 2.4), look: new THREE.Vector3(0, 1.03, -0.6), fov: 55 },
+  elf: { pos: new THREE.Vector3(0.74, 2.1, 3.05), look: new THREE.Vector3(0, 0.95, -0.6), fov: 50 },
+};
+const DEFAULT_SEATS = [
+  { id: 0, name: 'You', kind: 'hero' },
+  { id: 1, name: 'Yeti', kind: 'yeti' },
+  { id: 2, name: 'Krampus', kind: 'krampus' },
+  { id: 3, name: 'Dracula', kind: 'dracula' },
+];
+const QUALITY = {
+  high: { height: 340, grain: 0.07, levels: 28 },
+  low: { height: 230, grain: 0.1, levels: 16 },
+};
+
+export async function createScene(canvas, opts = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(1);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.info.autoReset = false;
+  canvas.style.imageRendering = 'pixelated';
+  canvas.style.display = 'block';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x010102);
+  scene.fog = new THREE.FogExp2(0x030406, 0.075);
+  const camera = new THREE.PerspectiveCamera(54, 16 / 9, 0.1, 30);
+  const post = createPost(renderer);
+  const room = createRoom(scene);
+  const tweens = new Tweens();
+  const table = new THREE.Group();
+  scene.add(table);
+  const cards = new Cards(table, tweens);
+  const coins = new Coins(table);
+  const button = new Button(table, tweens);
+  const keys = new Keys(table, tweens);
+  const people = new THREE.Group();
+  scene.add(people);
+
+  const activeLight = new THREE.PointLight(0xffe2b0, 0, 1.9, 1.6);
+  activeLight.position.set(0, TABLE_Y + 0.6, 0);
+  scene.add(activeLight);
+
+  const S = {
+    seats: [],
+    actors: [null, null, null, null],
+    view: 'hero',
+    active: -1,
+    focus: -1,
+    speaker: -1,
+    speakUntil: 0,
+    quality: QUALITY[opts.quality] ? opts.quality : 'high',
+    disposed: false,
+    shake: 0,
+    time: 0,
+    fps: 60,
+  };
+  const cam = { pos: VIEWS.hero.pos.clone(), look: VIEWS.hero.look.clone(), fov: VIEWS.hero.fov };
+  const rnd = mulberry(77);
+  const idle = [0, 1, 2, 3].map(() => ({ until: 0, stare: false }));
+  const v1 = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
+  const v3 = new THREE.Vector3();
+
+  // ------------------------------------------------------------ helpers
+  function idx(id) {
+    if (id == null || typeof id === 'boolean') return -1;
+    for (let i = 0; i < S.seats.length; i++) {
+      if (S.seats[i] && S.seats[i].id != null && String(S.seats[i].id) === String(id)) return i;
+    }
+    const n = Number(id);
+    return Number.isInteger(n) && n >= 0 && n < 4 ? n : -1;
+  }
+  const holder = (id) => {
+    const i = idx(id);
+    return i >= 0 ? i : 'pot';
+  };
+
+  function headPos(i, out) {
+    const a = S.actors[i];
+    if (a) return a.headWorld(out);
+    if (i === 0) return out.copy(VIEWS[S.view].pos);
+    return null;
+  }
+
+  function onImpact(strength) {
+    S.shake = Math.max(S.shake, 0.028 * strength);
+    room.kickLamp((rnd() - 0.5) * 0.5 * strength, (rnd() - 0.5) * 0.5 * strength);
+    coins.hop(strength);
+  }
+
+  function setSeats(list) {
+    const seats = Array.isArray(list) ? list : [];
+    S.seats = [0, 1, 2, 3].map((i) => {
+      const s = seats[i] && typeof seats[i] === 'object' ? seats[i] : {};
+      return { id: s.id ?? i, name: s.name ?? '', kind: s.kind ?? DEFAULT_SEATS[i].kind };
+    });
+    for (let i = 0; i < 4; i++) {
+      if (S.actors[i]) people.remove(S.actors[i].rig.root);
+      S.actors[i] = null;
+      const kind = S.seats[i].kind;
+      const rig = buildCharacter(kind);
+      if (!rig) continue;
+      const d = SEAT_DIRS[i];
+      const r = rig.seatR || SEAT_R;
+      const pos = new THREE.Vector3(d.x * r, 0, d.z * r);
+      if (kind === 'elf' && i === 0) pos.x -= 0.16;
+      const actor = new Actor(rig, pos, Math.atan2(-d.x, -d.z), i + 1);
+      actor.onImpact = onImpact;
+      people.add(rig.root);
+      S.actors[i] = actor;
+    }
+    S.view = S.seats[0].kind === 'elf' ? 'elf' : 'hero';
+    S.active = -1;
+    S.focus = -1;
+    S.speaker = -1;
+    tweens.cancelPrefix('card');
+    cards.reset();
+    coins.reset();
+    keys.reset();
+    button.set(null);
+  }
+
+  // ------------------------------------------------------------ per-frame
+  function updateLook(t) {
+    const speaker = t < S.speakUntil ? S.speaker : -1;
+    for (let i = 0; i < 4; i++) {
+      const a = S.actors[i];
+      if (!a) continue;
+      let target = null;
+      if (speaker >= 0 && speaker !== i) target = headPos(speaker, v1);
+      else if (S.active >= 0 && S.active !== i) target = headPos(S.active, v1);
+      else if (S.active === i) target = v1.copy(tablePoint(i, 0.9, 0, 0.02));
+      if (!target) {
+        const st = idle[i];
+        if (t > st.until) {
+          st.stare = rnd() < 0.45;
+          st.until = t + 2 + rnd() * 5;
+        }
+        target = st.stare && i !== 0 ? headPos(0, v1) : v1.copy(POT_POS).setY(TABLE_Y + 0.15);
+      }
+      a.lookAt = target ? (a._look || (a._look = new THREE.Vector3())).copy(target) : null;
+    }
+  }
+
+  function fovFor(base) {
+    const aspect = camera.aspect;
+    if (aspect >= 1.7) return base;
+    const half = Math.atan(Math.tan((base * Math.PI) / 360) * (1.7 / Math.max(0.5, aspect)));
+    return Math.min(82, (half * 360) / Math.PI);
+  }
+
+  function updateCamera(t, dt) {
+    const view = VIEWS[S.view];
+    v1.copy(view.pos);
+    v2.copy(view.look);
+    let fov = view.fov;
+    if (S.focus >= 0) {
+      if (S.focus === 0 && !S.actors[0]) {
+        v1.set(0, 1.5, 1.95);
+        v2.set(0, TABLE_Y, 0.55);
+        fov = view.fov * 0.8;
+      } else if (headPos(S.focus, v3)) {
+        v1.lerp(v3, 0.34);
+        v1.y = lerp(view.pos.y, v3.y + 0.12, 0.55);
+        v2.copy(v3);
+        v2.y -= 0.1;
+        fov = view.fov * 0.7;
+      }
+    }
+    const rate = 2.6;
+    cam.pos.x = damp(cam.pos.x, v1.x, rate, dt);
+    cam.pos.y = damp(cam.pos.y, v1.y, rate, dt);
+    cam.pos.z = damp(cam.pos.z, v1.z, rate, dt);
+    cam.look.x = damp(cam.look.x, v2.x, rate, dt);
+    cam.look.y = damp(cam.look.y, v2.y, rate, dt);
+    cam.look.z = damp(cam.look.z, v2.z, rate, dt);
+    cam.fov = damp(cam.fov, fov, rate, dt);
+    S.shake *= Math.exp(-dt * 7);
+    camera.position.set(
+      cam.pos.x + wobble(t * 0.31, 40) * 0.014 + wobble(t * 61, 41) * S.shake,
+      cam.pos.y + wobble(t * 0.37, 42) * 0.009 + wobble(t * 53, 43) * S.shake,
+      cam.pos.z + wobble(t * 0.23, 44) * 0.008,
+    );
+    camera.lookAt(cam.look.x + wobble(t * 0.19, 45) * 0.012, cam.look.y + wobble(t * 0.27, 46) * 0.008, cam.look.z);
+    camera.rotation.z += wobble(t * 0.15, 47) * 0.004 + wobble(t * 47, 48) * S.shake * 0.6;
+    camera.fov = fovFor(cam.fov);
+    camera.updateProjectionMatrix();
+  }
+
+  function updateActiveLight(dt) {
+    const on = S.active >= 0;
+    if (on) {
+      const p = tablePoint(S.active, 0.82, 0, 0.5);
+      activeLight.position.x = damp(activeLight.position.x, p.x, 5, dt);
+      activeLight.position.y = damp(activeLight.position.y, p.y, 5, dt);
+      activeLight.position.z = damp(activeLight.position.z, p.z, 5, dt);
+    }
+    activeLight.intensity = damp(activeLight.intensity, on ? 2.4 : 0, 5, dt);
+  }
+
+  let last = performance.now();
+  let raf = 0;
+  function frame(now) {
+    if (S.disposed) return;
+    raf = requestAnimationFrame(frame);
+    const raw = (now - last) / 1000;
+    last = now;
+    const dt = Math.min(0.05, Math.max(0, raw));
+    if (raw > 0) S.fps = lerp(S.fps, 1 / raw, 0.05);
+    S.time += dt;
+    const t = S.time;
+    try {
+      tweens.update(dt);
+      room.update(t, dt);
+      updateLook(t);
+      for (const a of S.actors) if (a) a.update(t, dt);
+      coins.update(t, dt);
+      keys.update(t, dt);
+      updateCamera(t, dt);
+      updateActiveLight(dt);
+      S.calls = renderer.info.render.calls;
+      S.tris = renderer.info.render.triangles;
+      renderer.info.reset();
+      post.render(scene, camera, t);
+    } catch (e) {
+      if (!frame.warned) console.error('[scene] frame', e);
+      frame.warned = true;
+    }
+  }
+
+  function resize() {
+    const w = Math.max(2, canvas.clientWidth || canvas.parentElement?.clientWidth || 640);
+    const h = Math.max(2, canvas.clientHeight || canvas.parentElement?.clientHeight || 360);
+    const q = QUALITY[S.quality];
+    const lh = Math.min(q.height, h);
+    const lw = Math.max(2, Math.round((lh * w) / h));
+    renderer.setSize(lw, lh, false);
+    post.setSize(lw, lh);
+    post.uniforms.uGrain.value = q.grain;
+    post.uniforms.uLevels.value = q.levels;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  let ro = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(() => resize());
+    ro.observe(canvas.parentElement || canvas);
+  }
+  const onWin = () => resize();
+  window.addEventListener('resize', onWin);
+
+  // ------------------------------------------------------------ public API
+  const safe = (name, fn) => (...args) => {
+    if (S.disposed) return undefined;
+    try {
+      return fn(...args);
+    } catch (e) {
+      console.warn(`[scene] ${name}`, e);
+      return undefined;
+    }
+  };
+  const withSeat = (name, fn) => safe(name, (id, ...rest) => {
+    const i = idx(id);
+    if (i < 0) return undefined;
+    return fn(i, ...rest);
+  });
+
+  const api = {
+    setSeats: safe('setSeats', setSeats),
+
+    dealHole: withSeat('dealHole', (i, cs) => {
+      cards.dealHole(i, cs);
+      if (S.actors[i]) S.actors[i].fold(false);
+    }),
+    revealHole: withSeat('revealHole', (i, cs) => cards.revealHole(i, cs)),
+    foldHole: withSeat('foldHole', (i) => {
+      cards.foldHole(i);
+      if (S.actors[i]) S.actors[i].fold(true);
+    }),
+    setBoard: safe('setBoard', (cs) => cards.setBoard(cs)),
+    clearHand: safe('clearHand', () => {
+      cards.clear();
+      coins.clearBets();
+      for (const a of S.actors) if (a) a.fold(false);
+    }),
+
+    setStack: withSeat('setStack', (i, n) => coins.setStack(i, n)),
+    setBet: withSeat('setBet', (i, n) => coins.setBet(i, n)),
+    setPot: safe('setPot', (n) => coins.setPot(n)),
+    collectPot: safe('collectPot', (ids) => {
+      const list = (Array.isArray(ids) ? ids : [ids]).map(idx).filter((i) => i >= 0);
+      coins.collectPot(list);
+    }),
+    setButton: safe('setButton', (id) => button.set(idx(id))),
+
+    setKeys: safe('setKeys', (map) => {
+      const assign = new Map();
+      const entries = map instanceof Map ? [...map.entries()] : Object.entries(map && typeof map === 'object' ? map : {});
+      for (const [seatId, list] of entries) {
+        for (const keyId of Array.isArray(list) ? list : [list]) {
+          if (keyId != null) assign.set(String(keyId), holder(seatId));
+        }
+      }
+      keys.setAll(assign);
+    }),
+    moveKey: safe('moveKey', (keyId, toSeatId) => {
+      if (keyId == null) return;
+      keys.move(String(keyId), holder(toSeatId));
+    }),
+
+    setActive: safe('setActive', (id) => {
+      S.active = idx(id);
+      S.actors.forEach((a, i) => {
+        if (a) a.active = i === S.active;
+      });
+    }),
+    setMood: withSeat('setMood', (i, mood) => {
+      const a = S.actors[i];
+      if (!a) return;
+      const m = mood && typeof mood === 'object' ? mood : { tilt: mood };
+      a.setMood(m.tilt);
+      a.feeling = m.feeling ?? '';
+    }),
+    speak: withSeat('speak', (i, ms) => {
+      const dur = clamp((Number(ms) || 1500) / 1000, 0.2, 60);
+      S.speaker = i;
+      S.speakUntil = S.time + dur;
+      if (S.actors[i]) S.actors[i].speak(dur * 1000);
+    }),
+    react: withSeat('react', (i, kind) => {
+      if (S.actors[i]) S.actors[i].react(String(kind));
+      else if (kind === 'slam' || kind === 'allin') onImpact(kind === 'slam' ? 1 : 0.6);
+    }),
+    eliminate: withSeat('eliminate', (i) => {
+      if (S.actors[i]) S.actors[i].eliminate();
+      if (S.active === i) api.setActive(null);
+    }),
+    focus: safe('focus', (id) => {
+      S.focus = idx(id);
+    }),
+    setDawn: safe('setDawn', (t) => room.setDawn(t)),
+
+    screenPos(id) {
+      try {
+        const i = idx(id);
+        if (i < 0 || S.disposed) return { x: 0, y: 0, visible: false };
+        const a = S.actors[i];
+        if (a && i !== 0) a.anchorWorld(v1);
+        else v1.set(0, TABLE_Y + 0.14, 1.12);
+        v1.project(camera);
+        // undo the slight lens bend the finishing pass adds
+        let cx = v1.x * 0.5;
+        let cy = v1.y * 0.5;
+        const b = post.uniforms.uBarrel.value;
+        for (let k = 0; k < 2; k++) {
+          const s = (1 + b * 0.25) / (1 + b * (cx * cx + cy * cy));
+          cx = v1.x * 0.5 * s;
+          cy = v1.y * 0.5 * s;
+        }
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const x = (cx + 0.5) * w;
+        const y = (0.5 - cy) * h;
+        const visible = v1.z > -1 && v1.z < 1 && x >= 0 && x <= w && y >= 0 && y <= h;
+        return { x, y, visible };
+      } catch (e) {
+        return { x: 0, y: 0, visible: false };
+      }
+    },
+
+    setQuality: safe('setQuality', (level) => {
+      if (!QUALITY[level]) return;
+      S.quality = level;
+      resize();
+    }),
+    resize: safe('resize', resize),
+    stats: () => ({ fps: Math.round(S.fps), calls: S.calls || 0, triangles: S.tris || 0 }),
+    _debug: { S, cards, coins, keys, camera, scene, renderer, post, room, tweens },
+
+    dispose() {
+      if (S.disposed) return;
+      S.disposed = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onWin);
+      if (ro) ro.disconnect();
+      try {
+        scene.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+          for (const m of mats) {
+            for (const key of ['map', 'emissiveMap']) if (m[key]) m[key].dispose();
+            m.dispose();
+          }
+        });
+        post.dispose();
+        renderer.dispose();
+      } catch (e) {
+        console.warn('[scene] dispose', e);
+      }
+    },
+  };
+
+  setSeats(Array.isArray(opts.seats) ? opts.seats : DEFAULT_SEATS);
+  resize();
+  raf = requestAnimationFrame(frame);
+  return api;
+}

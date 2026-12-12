@@ -167,7 +167,9 @@ function buildYeti() {
   const anchor = new THREE.Object3D();
   anchor.position.set(0, 0.6, 0);
   head.add(anchor);
-  return { kind: 'yeti', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.0, eyeGain: 2.2, jawMax: 0.45, anchor, size: 1.0 };
+  body.scale.setScalar(0.86);
+  body.position.y = 0.75;
+  return { kind: 'yeti', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.0, eyeGain: 2.2, jawMax: 0.45, anchor, seatR: 1.8 };
 }
 
 // ------------------------------------------------------------------ krampus
@@ -315,8 +317,10 @@ function buildKrampus() {
   const anchor = new THREE.Object3D();
   anchor.position.set(0, 0.5, 0);
   head.add(anchor);
+  body.scale.setScalar(1.22);
+  body.position.y = 0.69;
   return {
-    kind: 'krampus', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.15, eyeGain: 2.6, jawMax: 0.5, anchor,
+    kind: 'krampus', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.15, eyeGain: 2.6, jawMax: 0.5, anchor, seatR: 1.92,
     extra(t, actor) {
       const sw = Math.sin(t * 3.1) * 0.03 * (1 + actor.tilt * 2) + actor.cur.shake * Math.sin(t * 30) * 0.1;
       bells.forEach((b, i) => { b.rotation.z = sw * (i - 1 || 0.6); });
@@ -512,7 +516,7 @@ function buildElf() {
   anchor.position.set(0, 0.7, 0);
   head.add(anchor);
   return {
-    kind: 'elf', root, body, chest, head, jaw, armL, armR, eyes: [], eyeColor: new THREE.Color(1, 1, 1), eyeBase: 0, eyeGain: 0, jawMax: 0.2, anchor,
+    kind: 'elf', seatR: 1.6, root, body, chest, head, jaw, armL, armR, eyes: [], eyeColor: new THREE.Color(1, 1, 1), eyeBase: 0, eyeGain: 0, jawMax: 0.2, anchor,
     extra(t, actor) {
       tip.rotation.z = -0.75 + Math.sin(t * 2.1) * 0.05 + actor.cur.shake * Math.sin(t * 26) * 0.2;
       tip.rotation.x = Math.sin(t * 1.7) * 0.04;
