@@ -112,6 +112,14 @@ main > .built { padding-top: 36px; text-align: center; }
 .head h2 { margin-bottom: 14px; }
 .head p:last-child { margin-bottom: 0; max-width: 46ch; }
 
+.keyring { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.keyring li { position: relative; padding: 16px 14px 14px; background: var(--panel); border: 2px solid var(--line);
+  box-shadow: 0 0 0 1px #000, 0 6px 24px rgba(0,0,0,0.6); }
+.keyring .kd { display: block; width: 14px; height: 14px; margin-bottom: 12px; border-radius: 50%; background: var(--k);
+  box-shadow: 0 0 14px var(--k), inset 0 0 0 1px rgba(255,255,255,0.45); }
+.keyring h3 { margin: 0 0 6px; font-size: 15px; color: var(--k); }
+.keyring p { margin: 0 0 10px; font-size: 13.5px; }
+.keyring span { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
 .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .who { background: var(--panel); border: 2px solid var(--line); box-shadow: 0 0 0 1px #000, 0 6px 24px rgba(0,0,0,0.6); }
 .who img { display: block; width: 100%; height: auto; aspect-ratio: 5 / 4; object-fit: cover; border-bottom: 2px solid var(--line); }
@@ -203,6 +211,7 @@ footer { padding: 28px 22px 48px; text-align: center; font-size: 12px; letter-sp
 /* ---------- wider screens ---------- */
 @media (min-width: 640px) {
   .built ul { grid-template-columns: repeat(3, 1fr); }
+  .keyring { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .who img { aspect-ratio: 4 / 5; object-position: 50% 50% !important; }
 }
