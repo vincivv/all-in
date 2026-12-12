@@ -113,7 +113,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 #talk-to button { padding: 2px 7px; font-size: 11px; }
 #talk-input { min-width: 0; }
 
-#seat { left: 358px; right: 320px; bottom: 14px; display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; }
+#seat { left: 358px; right: 320px; bottom: 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 6px;
+  align-items: center; max-width: 660px; margin: 0 auto; padding: 8px 10px; }
+#my-cards { grid-row: 1 / span 2; } #my-info, #actions, #waiting { grid-column: 2; }
+#actions > button, #raise-box > button { padding-top: 6px; padding-bottom: 6px; }
 #my-cards.folded { opacity: 0.35; }
 #my-cards { display: flex; gap: 8px; min-width: 164px; min-height: 106px; }
 #my-info { min-width: 190px; max-width: 250px; display: flex; flex-direction: column; gap: 6px; }

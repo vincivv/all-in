@@ -14,7 +14,7 @@
   .tag { position: fixed; transform: translate(-50%, -100%); background: rgba(0,0,0,.55); border: 1px solid #5a4630; padding: 1px 5px; pointer-events: none; z-index: 4; white-space: nowrap; }
   body.clean #strip, body.clean #stat { display: none; }
   .hud { position: fixed; background: rgba(40,120,255,.28); border: 1px dashed rgba(140,190,255,.9); z-index: 3; pointer-events: none; display: none; }
-  body.hud .hud { display: block; }
+  body.zones .hud { display: block; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
@@ -80,7 +80,7 @@ const steps = {
   'Clear': () => scene.clearHand(),
   'Quality': () => { steps.q = steps.q === 'low' ? 'high' : 'low'; scene.setQuality(steps.q); },
   'Tags': () => { showTags = !showTags; },
-  'HUD zones': () => document.body.classList.toggle('hud'),
+  'HUD zones': () => document.body.classList.toggle('zones'),
   'Auto': async () => {
     steps['Seats'](); await wait(900);
     await steps['Deal'](); await wait(1300);
@@ -128,7 +128,7 @@ tick();
 steps['Seats']();
 if (location.hash.includes('clean')) document.body.classList.add('clean');
 if (location.hash.includes('notags')) showTags = false;
-if (location.hash.includes('hud')) document.body.classList.add('hud');
+if (location.hash.includes('hud')) document.body.classList.add('zones');
 </script>
 </body>
 </html>

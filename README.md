@@ -2,6 +2,8 @@
 
 A Christmas Eve card game for the keys to Santa's workshop. Built for Santa's Agenthon (1Password x Grok Bot).
 
+![The table](docs/table.jpg)
+
 The elves gambled away five of the six enchanted keys that run the workshop. You take the last chair in the back room of the Frozen Antler and try to win them back from the Yeti, Krampus and Count Dracula before dawn. Play the hands yourself, or brief Ace the elf and send him in.
 
 Challenge: **Santa's Chief of Staff** ("Coordinate a team of agents to get the whole workshop running again"). Every key that comes home switches one workshop machine back on.
