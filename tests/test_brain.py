@@ -1,10 +1,15 @@
 """The Grok client and the gift rule, tested against a fake xAI server (no network, no key)."""
 import asyncio
 import json
+import os
+import sys
+import types
 import unittest
+from unittest import mock
 
 import httpx
 
+from server import brain as brain_module
 from server.brain import Brain
 from server.game import Night
 from server.prompts import MOVE_SCHEMA, system_for, system_for_helper
@@ -83,6 +88,126 @@ class GrokClient(unittest.TestCase):
         self.assertIn("Get the sleigh first.", ace)
         for secret in ("Christmas dinner", "fifth of December", "Christmas card"):
             self.assertNotIn(secret, ace)                     # Ace has to find these out by talking
+
+
+INFO = {"options": ["fold", "call"], "min_raise_to": 4, "max_raise_to": 20, "to_call": 2, "pot": 5,
+        "current_bet": 2, "equity": 0.5, "price": 0.3, "opponents": 2, "tilt": 10}
+
+
+def fake_agent_sdk(fail=False):
+    """The agent SDK as its documentation describes it, with nothing behind it."""
+    log = {"made": [], "sent": [], "closed": 0, "folder": None}
+
+    class Run:
+        async def wait(self):
+            return types.SimpleNamespace(result="Here you go: " + json.dumps(GOOD), status="finished",
+                                         usage={"input_tokens": 700, "output_tokens": 40})
+
+    class Agent:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *problem):
+            log["closed"] += 1
+
+        async def send(self, message):
+            log["sent"].append(message)
+            if fail and len(log["sent"]) > 1:        # the start-up test call works, the table's calls do not
+                raise RuntimeError("the bridge went away")
+            return Run()
+
+    class Agents:
+        async def create(self, **options):
+            log["made"].append(options)
+            return Agent()
+
+    class Models:
+        async def list(self):
+            return [types.SimpleNamespace(id="composer-2.5"), types.SimpleNamespace(id="grok-build-1")]
+
+    class Client:
+        agents, models = Agents(), Models()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *problem):
+            pass
+
+    class AsyncClient:
+        @staticmethod
+        async def launch_bridge(workspace):
+            log["folder"] = workspace
+            return Client()
+
+    module = types.ModuleType("cursor_sdk")
+    module.AsyncClient = AsyncClient
+    module.LocalAgentOptions = lambda **options: types.SimpleNamespace(**options)
+    return module, log
+
+
+class AgentKeys(unittest.TestCase):
+    """A key that "runs agents" is refused by xAI's API, so each character becomes a Grok Build agent."""
+
+    def started(self, sdk, key="grok_test_key"):
+        async def go():
+            brain = Brain()
+            await brain.start()
+            return brain
+        settings = {name: value for name, value in os.environ.items() if name not in ("CURSOR_API_KEY", "AGENT_MODEL")}
+        settings["XAI_API_KEY"] = key
+        with mock.patch.dict(os.environ, settings, clear=True), mock.patch.dict(sys.modules, {"cursor_sdk": sdk}):
+            return asyncio.run(go())
+
+    def test_an_agent_key_goes_to_agents_with_no_tools(self):
+        sdk, log = fake_agent_sdk()
+        brain = self.started(sdk)
+        self.assertTrue(brain.live)
+        self.assertEqual(brain.route, "agents")
+        self.assertIsNone(brain.http)                               # nothing was sent to api.x.ai
+        self.assertEqual(brain.model, "grok-build-1")               # a Grok model when the account lists one
+        self.assertIn("no tools", brain.status)
+        for options in log["made"]:
+            self.assertEqual(options["tools"], [])                  # text only: no shell, no files, no web
+            self.assertEqual(options["local"].cwd, log["folder"])
+        self.assertEqual(os.listdir(log["folder"]), [])             # and an empty folder to stand in
+
+    def test_a_character_keeps_its_agent_and_hears_the_rules_once(self):
+        sdk, log = fake_agent_sdk()
+        brain = self.started(sdk)
+
+        async def play():
+            with mock.patch.object(brain_module, "AGENT_TURNS", 2):
+                for turn in range(3):
+                    move = await brain.decide(CHARACTERS["yeti"], "RULES OF THE TABLE", f"turn {turn}", INFO)
+                    self.assertFalse(move["stand_in"])
+                    self.assertEqual(move["say"], "Pay up.")
+                await brain.decide(CHARACTERS["dracula"], "RULES OF THE TABLE", "turn 0", INFO)
+                await brain.reply(CHARACTERS["yeti"], "DIFFERENT RULES", "hello", {"tilt": 5, "text": "hello"})
+        asyncio.run(play())
+        table = log["sent"][1:]                                     # after the start-up test call
+        self.assertEqual([("RULES OF THE TABLE" in text) for text in table[:4]], [True, False, True, True])
+        self.assertIn("DIFFERENT RULES", table[4])                  # new rules mean a fresh agent, not a confused one
+        self.assertEqual(len(log["made"]), 1 + 2 + 1 + 1)           # test, yeti twice (2 turns each), dracula, yeti again
+        self.assertEqual(brain.tokens_in, 700 * 6)
+
+    def test_a_failing_agent_gives_a_labelled_stand_in_move(self):
+        sdk, log = fake_agent_sdk(fail=True)
+        brain = self.started(sdk)
+        move = asyncio.run(brain.decide(CHARACTERS["krampus"], "s", "u", INFO))
+        self.assertTrue(move["stand_in"])
+        self.assertEqual(brain.failures, 1)
+        self.assertIn("agent", brain.status)
+
+    def test_without_the_sdk_the_screen_says_what_is_missing(self):
+        brain = self.started(None)                                  # None makes "import cursor_sdk" fail
+        self.assertFalse(brain.live)
+        self.assertEqual(brain.route, "agents")
+        self.assertIn("pip install cursor-sdk", brain.status)
+
+    def test_an_xai_key_still_goes_to_the_api(self):
+        self.assertEqual(Brain().route, "api")
+        self.assertFalse("xai-abc".startswith(brain_module.AGENT_KEY_STARTS))
 
 
 class Gifts(unittest.TestCase):

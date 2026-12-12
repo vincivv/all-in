@@ -10,7 +10,7 @@ Challenge: **Santa's Chief of Staff** ("Coordinate a team of agents to get the w
 
 ## What is real
 
-- **The opponents are Grok.** Each one has a personality, a reason to be at the table, a secret want and things that get under its skin ([server/characters.py](server/characters.py)). Every bet and every line comes from the model. Nothing they say or do is scripted, so the same cards give a different night each time.
+- **The opponents are Grok.** Each one has a personality, a reason to be at the table, a secret want and things that get under its skin ([server/characters.py](server/characters.py)). Every bet and every line comes from the model. Nothing they say or do is scripted, so the same cards give a different night each time. With a Grok Build agent key each character is its own agent, made with no tools and an empty folder: players type things that reach these models, so the models get nothing to run.
 - **Talk changes the game.** What you or Ace say reaches the model you say it to. It reports how it feels and how far on tilt it is, and that carries into its next decision.
 - **The referee is plain code.** Texas Hold'em rules, side pots and the odds tool are ordinary Python ([server/table.py](server/table.py), [server/odds.py](server/odds.py)). Models are told their hand and their win chance; they decide what to do with it.
 - **Keys live in 1Password.** Each player has a vault. A key is an item whose value is generated inside 1Password and never read by the game. A player who loses every coin pays with a key: the item moves to the winner's vault. A workshop machine runs only while it can read its key from the workshop vault ([scripts/workshop_service.py](scripts/workshop_service.py)).
@@ -59,9 +59,10 @@ python3 -m unittest discover -s tests
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `XAI_API_KEY` | none | xAI key, or an `op://vault/item/field` reference |
+| `XAI_API_KEY` | none | Grok key, or an `op://vault/item/field` reference. An xAI API key (`xai-...`) goes to xAI's API. A Grok Build key that runs agents (`grok_...`) makes each character a Grok Build agent instead (needs `pip install cursor-sdk`) |
 | `XAI_MODEL` | `grok-4.3` | model for the three opponents |
 | `XAI_HELPER_MODEL` | `grok-4.7` | model for Ace |
+| `AGENT_MODEL` | a Grok model if listed | model for Grok Build agents |
 | `ALLIN_VAULT` | `auto` | `memory` forces the stand-in vault |
 | `ALLIN_SEAL_CARDS` | `1` | `0` keeps keys in 1Password but not cards (fewer calls) |
 | `TABLE_USERNAME`, `TABLE_PASSWORD` | none | set both and the table asks for a sign-in at `/login` |

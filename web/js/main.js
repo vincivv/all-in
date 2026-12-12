@@ -204,7 +204,7 @@ function showBrain(brain) {
   const line = $('#brain-line');
   line.classList.toggle('live', brain.live);
   line.textContent = brain.live
-    ? `Grok: ${brain.model} at the table, ${brain.helper_model} for Ace. ${brain.calls} calls${brain.seconds_per_call ? `, ${brain.seconds_per_call}s each` : ''}${brain.stand_ins ? `, ${brain.stand_ins} stand-in moves` : ''}.`
+    ? `${brain.route === 'agents' ? `Grok Build agents (${brain.model}), one per character.` : `Grok: ${brain.model} at the table, ${brain.helper_model} for Ace.`} ${brain.calls} calls${brain.seconds_per_call ? `, ${brain.seconds_per_call}s each` : ''}${brain.stand_ins ? `, ${brain.stand_ins} stand-in moves` : ''}.`
     : `Stand-in brains (not Grok): ${brain.status}`;
 }
 function setActions(turn) {
@@ -237,7 +237,7 @@ const on = {
     const brain = event.brain || {};
     const vault = event.vault || {};
     $('#badges').replaceChildren(
-      make('span', brain.live ? 'ok' : 'warn', brain.live ? `Grok connected: ${brain.model} / ${brain.helper_model}` : `Grok not connected (${brain.status}). Opponents will be rule-based stand-ins.`),
+      make('span', brain.live ? 'ok' : 'warn', brain.live ? (brain.route === 'agents' ? `Grok Build agents connected: ${brain.model}, one per character` : `Grok connected: ${brain.model} / ${brain.helper_model}`) : `Grok not connected (${brain.status}). Opponents will be rule-based stand-ins.`),
       make('span', vault.ready ? 'ok' : 'warn', vault.ready ? '1Password connected: keys and cards live in real vaults.' : `1Password not connected (${vault.detail}). Using a stand-in vault.`),
     );
     showBrain(brain);

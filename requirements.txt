@@ -3,3 +3,4 @@ uvicorn[standard]
 httpx
 openai
 requests
+# only for a Grok Build agent key (grok_...): pip install cursor-sdk

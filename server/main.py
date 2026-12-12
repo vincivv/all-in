@@ -78,6 +78,11 @@ async def startup():
     asyncio.create_task(check_vault())
 
 
+@app.on_event("shutdown")
+async def shutdown():
+    await brain.close()
+
+
 async def check_vault():
     if os.environ.get("ALLIN_VAULT", "auto") == "memory":
         vault_state.update(ready=False, detail="switched off (ALLIN_VAULT=memory)")

@@ -1,19 +1,26 @@
 """The minds at the table.
 
-Brain     talks to xAI's Grok API. Every bet and every line a character says comes from here.
-StandIn   a small rule-based substitute used only when there is no XAI_API_KEY, or when a call
+Brain     talks to Grok. Every bet and every line a character says comes from here.
+          An xAI API key (xai-...) goes to xAI's API. A Grok Build key that "runs agents"
+          (grok_...) is refused by that API, so each character becomes a Grok Build agent instead.
+StandIn   a small rule-based substitute used only when there is no key, or when a call
           fails. The screen always says when a stand-in made the move.
 
     XAI_API_KEY        the key, or a 1Password secret reference (op://vault/item/field)
+    CURSOR_API_KEY     a Grok Build agent key, if you keep it under the agent SDK's own name
     XAI_MODEL          model for the three opponents   (default grok-4.3)
     XAI_HELPER_MODEL   model for Ace, your helper      (default grok-4.7)
     XAI_REASONING      reasoning effort to ask for     (default none; models that refuse it get their default)
+    AGENT_MODEL        model for Grok Build agents     (default: a Grok model if the account lists one)
+    AGENT_TURNS        turns before a character's agent is replaced by a fresh one (default 8)
 """
 import asyncio
+import hashlib
 import json
 import os
 import random
 import re
+import tempfile
 import time
 
 import httpx
@@ -96,10 +103,116 @@ def tidy(move, options=None, limits=None):
     return result
 
 
+AGENT_KEY_STARTS = ("grok_", "crsr_")      # keys that "run agents": the agent SDK takes them, api.x.ai does not
+AGENT_TURNS = int(os.environ.get("AGENT_TURNS", "8"))
+AGENT_WAIT = float(os.environ.get("AGENT_WAIT", "75"))
+
+
+class AgentRoute:
+    """One Grok Build agent per character, through the agent SDK (pip install cursor-sdk).
+
+    What players type reaches these models, so every agent is made with no tools at all (no shell,
+    no files, no web) and is pointed at an empty folder. It can only answer with text.
+    """
+
+    def __init__(self):
+        self.sdk = self.client = self.opened = None
+        self.folder = ""
+        self.models = []
+        self.held = {}      # who -> {"agent", "opened", "turns", "model", "rules"}
+        self.locks = {}
+
+    async def start(self, key):
+        try:
+            import cursor_sdk
+        except ImportError:
+            raise BrainError("this key runs Grok Build agents, and the agent SDK is not installed "
+                             "(pip install cursor-sdk)")
+        os.environ.setdefault("CURSOR_API_KEY", key)       # the SDK and its bridge read the key from here
+        self.sdk = cursor_sdk
+        self.folder = tempfile.mkdtemp(prefix="all-in-agents-")
+        try:
+            self.opened = await asyncio.wait_for(cursor_sdk.AsyncClient.launch_bridge(workspace=self.folder), 60)
+            self.client = await self.opened.__aenter__()
+        except Exception as problem:
+            raise BrainError(f"the agent SDK did not start: {describe(problem)}")
+        try:
+            listed = await asyncio.wait_for(self.client.models.list(), 30)
+            self.models = [getattr(entry, "id", entry) for entry in getattr(listed, "data", listed)]
+        except Exception:
+            self.models = []        # not every account can list models; the default still works
+
+    async def _drop(self, who):
+        held = self.held.pop(who, None)
+        if held:
+            try:
+                await asyncio.wait_for(held["opened"].__aexit__(None, None, None), 10)
+            except Exception:
+                pass
+
+    async def _agent(self, who, model, rules):
+        held = self.held.get(who)
+        if held and held["turns"] < AGENT_TURNS and held["model"] == model and held["rules"] == rules:
+            return held
+        await self._drop(who)
+        opened = await asyncio.wait_for(self.client.agents.create(
+            model=model, tools=[], local=self.sdk.LocalAgentOptions(cwd=self.folder)), AGENT_WAIT)
+        held = {"agent": await opened.__aenter__(), "opened": opened, "turns": 0, "model": model, "rules": rules}
+        self.held[who] = held
+        return held
+
+    async def ask(self, who, model, system, user):
+        """Returns (text, usage). A character keeps one agent for a few turns, so it also remembers them."""
+        rules = hashlib.sha1(system.encode()).hexdigest()
+        async with self.locks.setdefault(who, asyncio.Lock()):
+            try:
+                held = await self._agent(who, model, rules)
+                message = f"{system}\n\n{user}" if held["turns"] == 0 else \
+                    f"{user}\n\nSame rules as before. Reply with one JSON object and nothing else."
+                run = await asyncio.wait_for(held["agent"].send(message), AGENT_WAIT)
+                result = await asyncio.wait_for(run.wait(), AGENT_WAIT)
+            except Exception as problem:
+                await self._drop(who)
+                raise BrainError(f"agent: {describe(problem)}")
+            held["turns"] += 1
+            text = getattr(result, "result", None) or ""
+            if not text:
+                await self._drop(who)
+                raise BrainError(f"the agent run ended {getattr(result, 'status', 'with no text')}")
+            return text, getattr(result, "usage", None)
+
+    async def close(self):
+        for who in list(self.held):
+            await self._drop(who)
+        if self.opened:
+            try:
+                await asyncio.wait_for(self.opened.__aexit__(None, None, None), 10)
+            except Exception:
+                pass
+            self.opened = self.client = None
+
+
+def describe(problem):
+    """An error in a few words, never with the request that caused it."""
+    if isinstance(problem, asyncio.TimeoutError):
+        return "no answer in time"
+    return f"{type(problem).__name__}: {str(problem)[:140]}"
+
+
+def _count(usage, *names):
+    for name in names:
+        value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+        if isinstance(value, (int, float)):
+            return int(value)
+    return 0
+
+
 class Brain:
     def __init__(self):
         self.key = ""
         self.live = False
+        self.route = "api"          # "api": xAI's API. "agents": Grok Build agents through the agent SDK.
+        self.agents = None
         self.status = "no XAI_API_KEY set: stand-in brains"
         self.model = os.environ.get("XAI_MODEL", "grok-4.3")
         self.helper_model = os.environ.get("XAI_HELPER_MODEL", "grok-4.7")
@@ -115,13 +228,14 @@ class Brain:
         recent = self.latency[-20:]
         return {
             "live": self.live, "status": self.status, "model": self.model, "helper_model": self.helper_model,
+            "route": self.route,
             "calls": self.calls, "failures": self.failures, "stand_ins": self.stand_ins,
             "tokens_in": self.tokens_in, "tokens_out": self.tokens_out,
             "seconds_per_call": round(sum(recent) / len(recent), 2) if recent else None,
         }
 
     async def start(self):
-        key = os.environ.get("XAI_API_KEY", "").strip()
+        key = os.environ.get("CURSOR_API_KEY", "").strip() or os.environ.get("XAI_API_KEY", "").strip()
         if key.startswith("op://"):
             try:
                 key = await op("read", key)
@@ -131,6 +245,9 @@ class Brain:
         if not key or key.startswith("paste-"):
             return
         self.key = key
+        if os.environ.get("CURSOR_API_KEY", "").strip() or key.startswith(AGENT_KEY_STARTS):
+            await self._start_agents(key)
+            return
         self.http = httpx.AsyncClient(timeout=45, headers={"Authorization": f"Bearer {key}"})
         try:
             listing = await self.http.get(f"{BASE}/models")
@@ -153,6 +270,36 @@ class Brain:
                           f"(first answer in {time.time() - started:.1f}s, feeling {answer.get('feeling', '?')})"
         except BrainError as problem:
             self.status = f"xAI did not answer the test call: {problem}"
+
+    async def _start_agents(self, key):
+        self.route = "agents"
+        agents = AgentRoute()
+        try:
+            await agents.start(key)
+        except BrainError as problem:
+            self.status = str(problem)
+            return
+        self.agents = agents
+        wanted = os.environ.get("AGENT_MODEL", "").strip()
+        if wanted:
+            self.model = self.helper_model = wanted
+        else:
+            grok = sorted(name for name in agents.models if str(name).startswith("grok"))
+            self.model = self.helper_model = grok[-1] if grok else "composer-2.5"
+        try:
+            started = time.time()
+            answer = await self._ask(self.model, "You are a test.", 'Reply with the JSON object {"feeling": "ready", '
+                                     '"tilt": 0, "thought": "", "say": "", "note": ""}', REPLY_SCHEMA, who="test")
+            await agents._drop("test")
+            self.live = True
+            self.status = f"Grok Build agents connected: {self.model}, one agent per character, no tools " \
+                          f"(first answer in {time.time() - started:.1f}s, feeling {answer.get('feeling', '?')})"
+        except BrainError as problem:
+            self.status = f"the agent did not answer the test call: {problem}"
+
+    async def close(self):
+        if self.agents:
+            await self.agents.close()
 
     @staticmethod
     def _pick(wanted, names, preferred):
@@ -178,7 +325,15 @@ class Brain:
         ]
         return variants
 
-    async def _ask(self, model, system, user, schema):
+    async def _ask(self, model, system, user, schema, who="table"):
+        if self.agents:
+            started = time.time()
+            text, usage = await self.agents.ask(who, model, system, user)
+            self.tokens_in += _count(usage, "input_tokens", "prompt_tokens")
+            self.tokens_out += _count(usage, "output_tokens", "completion_tokens")
+            self.latency.append(time.time() - started)
+            self.calls += 1
+            return _parse_json(text)
         variants = self._variants(model, system, user, schema)
         index = self.memo.get(model, 0)
         last = "no answer"
@@ -220,7 +375,8 @@ class Brain:
         if self.live:
             model = self.helper_model if info.get("hero") else self.model
             try:
-                move = tidy(await self._ask(model, system, user, MOVE_SCHEMA), info["options"], limits)
+                move = tidy(await self._ask(model, system, user, MOVE_SCHEMA, who=character["id"]),
+                            info["options"], limits)
                 move["stand_in"] = False
                 return move
             except BrainError as problem:
@@ -235,7 +391,7 @@ class Brain:
         """A reaction to something said to this character outside its turn."""
         if self.live:
             try:
-                move = tidy(await self._ask(self.model, system, user, REPLY_SCHEMA))
+                move = tidy(await self._ask(self.model, system, user, REPLY_SCHEMA, who=character["id"]))
                 move["stand_in"] = False
                 return move
             except BrainError as problem:
