@@ -159,7 +159,7 @@ export function createRoom(scene) {
   lamp.add(dust);
 
   // ---------------------------------------------------------------- window (back wall, left)
-  const WX = -1.45, WY = 1.95, WW = 1.3, WH = 1.45;
+  const WX = -2.0, WY = 1.95, WW = 1.05, WH = 1.45;
   const skyMat = new THREE.MeshBasicMaterial({ map: skyTexture(), fog: false });
   put(new THREE.PlaneGeometry(WW, WH), skyMat, WX, WY, BACK_Z + 0.012, g, false);
   const SNOW = 130;
@@ -191,7 +191,7 @@ export function createRoom(scene) {
   box(0.05, WH, 0.06, frameMat, WX, WY, BACK_Z + 0.06);
   box(WW, 0.05, 0.06, frameMat, WX, WY + 0.12, BACK_Z + 0.06);
   // snow piled on the sill
-  const sillSnow = put(new THREE.SphereGeometry(0.5, 8, 5), hdr(0.55, 0.65, 0.9), WX, WY - WH / 2 + 0.01, BACK_Z + 0.07, g, false);
+  const sillSnow = put(new THREE.SphereGeometry(0.42, 8, 5), hdr(0.55, 0.65, 0.9), WX, WY - WH / 2 + 0.01, BACK_Z + 0.07, g, false);
   sillSnow.scale.set(1.25, 0.12, 0.12);
 
   const windowLight = new THREE.PointLight(0x5f86d8, 5, 7, 1.7);
@@ -202,29 +202,29 @@ export function createRoom(scene) {
   const FX = 0;
   const stone = std({ map: stoneTexture([2, 1]), color: 0xb0a89c });
   const stoneTall = std({ map: stoneTexture([2, 2]), color: 0x9c948a });
-  box(2.2, 0.58, 0.75, stone, FX, 0.29, BACK_Z + 0.375);
-  box(0.34, 0.95, 0.5, stone, FX - 0.93, 1.055, BACK_Z + 0.25);
-  box(0.34, 0.95, 0.5, stone, FX + 0.93, 1.055, BACK_Z + 0.25);
-  box(2.2, 0.3, 0.5, stone, FX, 1.68, BACK_Z + 0.25);
-  box(2.4, 0.07, 0.64, darkWood, FX, 1.865, BACK_Z + 0.32);
-  box(1.9, CEIL_Y - 1.9, 0.4, stoneTall, FX, 1.9 + (CEIL_Y - 1.9) / 2, BACK_Z + 0.2);
-  box(1.54, 0.95, 0.04, std({ color: 0x120a06 }), FX, 1.055, BACK_Z + 0.03);
+  box(2.9, 0.58, 0.75, stone, FX, 0.29, BACK_Z + 0.375);
+  box(0.34, 0.95, 0.5, stone, FX - 1.28, 1.055, BACK_Z + 0.25);
+  box(0.34, 0.95, 0.5, stone, FX + 1.28, 1.055, BACK_Z + 0.25);
+  box(2.9, 0.3, 0.5, stone, FX, 1.68, BACK_Z + 0.25);
+  box(3.06, 0.07, 0.64, darkWood, FX, 1.865, BACK_Z + 0.32);
+  box(2.5, CEIL_Y - 1.9, 0.4, stoneTall, FX, 1.9 + (CEIL_Y - 1.9) / 2, BACK_Z + 0.2);
+  box(2.24, 0.95, 0.04, std({ color: 0x1a0d07 }), FX, 1.055, BACK_Z + 0.03);
   const char = std({ color: 0x0d0806 });
-  const log1 = put(new THREE.CylinderGeometry(0.07, 0.075, 1.1, 6), char, FX, 0.67, BACK_Z + 0.3);
+  const log1 = put(new THREE.CylinderGeometry(0.07, 0.075, 1.9, 6), char, FX, 0.67, BACK_Z + 0.3);
   log1.rotation.z = Math.PI / 2;
   const log2 = put(new THREE.CylinderGeometry(0.06, 0.07, 0.6, 6), char, FX - 0.05, 0.73, BACK_Z + 0.2);
   log2.rotation.set(0.2, 0.5, Math.PI / 2);
   const embers = [];
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 26; i++) {
     const m = hdr(3, 0.8, 0.1);
-    const e = put(new THREE.IcosahedronGeometry(0.035 + rnd() * 0.04, 0), m, FX + (rnd() - 0.5) * 1.35, 0.61 + rnd() * 0.05, BACK_Z + 0.22 + rnd() * 0.3, g, false);
+    const e = put(new THREE.IcosahedronGeometry(0.04 + rnd() * 0.05, 0), m, FX + (rnd() - 0.5) * 2.05, 0.61 + rnd() * 0.06, BACK_Z + 0.22 + rnd() * 0.3, g, false);
     e.scale.y = 0.6;
     embers.push({ m, phase: rnd() * 10, speed: 0.6 + rnd() * 1.6 });
   }
   const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.0, 0.15), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const flames = [];
   for (let i = 0; i < 2; i++) {
-    const f = put(new THREE.ConeGeometry(0.06, 0.24, 5), flameMat, FX - 0.52 + i * 1.02, 0.78, BACK_Z + 0.27, g, false);
+    const f = put(new THREE.ConeGeometry(0.06, 0.24, 5), flameMat, FX - 0.9 + i * 1.8, 0.78, BACK_Z + 0.27, g, false);
     f.userData.keep = true;
     flames.push(f);
   }
@@ -240,17 +240,17 @@ export function createRoom(scene) {
     box(0.19, 0.1, 0.035, m, x + 0.04, 1.54, BACK_Z + 0.66);
     box(0.13, 0.07, 0.045, white, x, 1.8, BACK_Z + 0.66);
   };
-  sock(FX - 0.85, 0x8c1a1c);
-  sock(FX - 0.5, 0x1f5c30);
-  sock(FX + 0.55, 0x8c1a1c);
-  sock(FX + 0.9, 0xc9c2b0);
+  sock(FX - 1.2, 0x8c1a1c);
+  sock(FX - 0.88, 0x1f5c30);
+  sock(FX + 0.86, 0x1f5c30);
+  sock(FX + 1.2, 0x8c1a1c);
   // a candle stub on the mantel
-  box(0.05, 0.1, 0.05, std({ color: 0xcfc6a8 }), FX + 1.0, 1.95, BACK_Z + 0.4);
-  const candle = put(new THREE.SphereGeometry(0.018, 5, 4), hdr(4, 2.4, 0.8), FX + 1.0, 2.025, BACK_Z + 0.4, g, false);
+  box(0.05, 0.1, 0.05, std({ color: 0xcfc6a8 }), FX + 1.38, 1.95, BACK_Z + 0.4);
+  const candle = put(new THREE.SphereGeometry(0.018, 5, 4), hdr(4, 2.4, 0.8), FX + 1.38, 2.025, BACK_Z + 0.4, g, false);
 
   // ---------------------------------------------------------------- clock (behind the far seat)
   const clock = new THREE.Group();
-  clock.position.set(1.72, 2.12, BACK_Z + 0.05);
+  clock.position.set(2.0, 2.05, BACK_Z + 0.05);
   g.add(clock);
   const clockTex = clockTexture();
   const face = new THREE.Mesh(new THREE.CircleGeometry(0.26, 20), std({ map: clockTex, emissive: 0xffffff, emissiveMap: clockTex, emissiveIntensity: 0.16 }));
@@ -269,14 +269,14 @@ export function createRoom(scene) {
   minHand.add(mh);
   clock.add(hourHand, minHand);
   // a short pendulum case under it
-  box(0.16, 0.3, 0.06, std({ color: 0x20140c }), 1.72, 1.7, BACK_Z + 0.04);
+  box(0.16, 0.3, 0.06, std({ color: 0x20140c }), 2.0, 1.63, BACK_Z + 0.04);
 
   // ---------------------------------------------------------------- string of bulbs
   const anchors = [
-    [-2.66, 2.76, BACK_Z + 0.07], [-0.98, 2.84, BACK_Z + 0.07], [-0.96, 2.72, BACK_Z + 0.44],
-    [0.96, 2.72, BACK_Z + 0.44], [0.98, 2.84, BACK_Z + 0.07], [2.66, 2.76, BACK_Z + 0.07],
+    [-2.66, 2.78, BACK_Z + 0.07], [-1.28, 2.84, BACK_Z + 0.07], [-1.26, 2.74, BACK_Z + 0.44],
+    [1.26, 2.74, BACK_Z + 0.44], [1.28, 2.84, BACK_Z + 0.07], [2.66, 2.78, BACK_Z + 0.07],
   ];
-  const sags = [0.3, 0.02, 0.24, 0.02, 0.3];
+  const sags = [0.22, 0.02, 0.3, 0.02, 0.22];
   const pts = [];
   for (let i = 0; i < anchors.length - 1; i++) {
     const a = anchors[i], b = anchors[i + 1];
@@ -317,7 +317,7 @@ export function createRoom(scene) {
 
   // ---------------------------------------------------------------- scrawny tree (back left corner)
   const tree = new THREE.Group();
-  tree.position.set(-2.28, 0, -2.42);
+  tree.position.set(2.2, 0, -2.3);
   tree.rotation.z = 0.04;
   g.add(tree);
   put(new THREE.CylinderGeometry(0.17, 0.13, 0.24, 8), std({ color: 0x4a2a1c }), 0, 0.12, 0, tree);
@@ -340,10 +340,10 @@ export function createRoom(scene) {
   const star = put(new THREE.OctahedronGeometry(0.075, 0), hdr(2.4, 1.7, 0.4), 0.03, 1.93, 0, tree, false);
   star.rotation.z = 0.5;
   // two sad presents
-  box(0.3, 0.2, 0.26, std({ color: 0x7a1518 }), -1.72, 0.1, -2.2);
-  box(0.31, 0.04, 0.05, std({ color: 0xb08a3a }), -1.72, 0.2, -2.2);
-  box(0.2, 0.26, 0.2, std({ color: 0x1b4a2a }), -1.95, 0.13, -1.95);
-  box(0.05, 0.27, 0.21, std({ color: 0xc9c2b0 }), -1.95, 0.13, -1.95);
+  box(0.3, 0.2, 0.26, std({ color: 0x7a1518 }), 1.78, 0.1, -2.05);
+  box(0.31, 0.04, 0.05, std({ color: 0xb08a3a }), 1.78, 0.2, -2.05);
+  box(0.2, 0.26, 0.2, std({ color: 0x1b4a2a }), 2.3, 0.13, -1.8);
+  box(0.05, 0.27, 0.21, std({ color: 0xc9c2b0 }), 2.3, 0.13, -1.8);
 
   // ---------------------------------------------------------------- shelves and bottles (left wall)
   for (const y of [1.42, 1.9]) box(0.24, 0.04, 1.5, darkWood, -HALF_W + 0.13, y, -1.95);
@@ -388,6 +388,13 @@ export function createRoom(scene) {
   rimTarget.position.set(0, 1.55, -1.75);
   g.add(rimLight, rimTarget);
   rimLight.target = rimTarget;
+
+  const faceLight = new THREE.SpotLight(0xffc88e, 11, 4.5, 0.6, 1, 1.4);
+  faceLight.position.set(0, 1.0, 0.35);
+  const faceTarget = new THREE.Object3D();
+  faceTarget.position.set(0, 2.05, -1.9);
+  g.add(faceLight, faceTarget);
+  faceLight.target = faceTarget;
 
   mergeMeshes(g);
   mergeMeshes(tree);

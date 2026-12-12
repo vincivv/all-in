@@ -183,7 +183,7 @@ export async function createScene(canvas, opts = {}) {
     }
     a.restHead(v3);
     const top = v3.y + (a.rig.topAbove ?? 0.45) + 0.06;
-    const H = (top - TABLE_Y) / BAND_H;
+    const H = (top - (TABLE_Y - 0.3)) / BAND_H;
     look.set(v3.x * 0.9, top + H * BAND_TOP - H / 2, v3.z * 0.9);
     const D = H / (2 * Math.tan((FOCUS_FOV * Math.PI) / 360));
     pos.copy(view.pos).sub(look);

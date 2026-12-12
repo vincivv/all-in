@@ -94,13 +94,17 @@ function buildYeti() {
   add(chest, lumpGeo(0.36, 1, 0.12, 4), furA, [0.62, 0.88, 0.04]);
   add(chest, lumpGeo(0.45, 1, 0.1, 5), furB, [0, 0.2, 0.16], null, [1.15, 0.8, 0.8]);
   const tuft = new THREE.ConeGeometry(0.09, 0.34, 4);
-  for (let i = 0; i < 36; i++) {
+  // matted clumps that hang down along the body instead of sticking out of it
+  const dirV = new THREE.Vector3();
+  for (let i = 0; i < 30; i++) {
     const a = rnd() * Math.PI * 2;
-    const yy = 0.45 + rnd() * 0.85;
-    const rr = 0.52 + rnd() * 0.24;
-    const m = add(chest, tuft, rnd() < 0.5 ? furB : furD, [Math.cos(a) * rr * 1.2, yy, Math.sin(a) * rr * 0.8 - 0.05]);
-    m.rotation.set(Math.PI + (rnd() - 0.5) * 0.8, rnd() * 3, (rnd() - 0.5) * 0.8);
-    m.scale.setScalar(0.7 + rnd() * 0.8);
+    const yy = 0.3 + rnd() * 0.75;
+    const hh = (yy - 0.5) / 0.64;
+    const f = Math.sqrt(Math.max(0.05, 1 - hh * hh)) * 0.93;
+    const m = add(chest, tuft, rnd() < 0.5 ? furB : furD, [Math.cos(a) * 0.76 * f, yy, Math.sin(a) * 0.59 * f]);
+    dirV.set(Math.cos(a) * 0.3, -1, Math.sin(a) * 0.3).normalize();
+    m.quaternion.setFromUnitVectors(UP, dirV);
+    m.scale.set(1.3 + rnd() * 0.8, 0.8 + rnd() * 0.6, 1.3 + rnd() * 0.8);
   }
   icicles(chest, ice, [[-0.78, 0.72, 0.16, 0.2], [-0.6, 0.62, 0.3, 0.14], [0.74, 0.7, 0.2, 0.22], [0.56, 0.6, 0.32, 0.12], [0.2, 0.34, 0.52, 0.12]]);
 
@@ -109,17 +113,17 @@ function buildYeti() {
   body.add(head);
   add(head, lumpGeo(0.33, 1, 0.1, 6), furA, [0, 0.1, 0], null, [1.08, 0.98, 1.0]);
   add(head, lumpGeo(0.21, 1, 0.07, 7), skin, [0, 0.05, 0.22], null, [1.0, 0.92, 0.55]);
-  add(head, new THREE.BoxGeometry(0.2, 0.09, 0.16), furD, [-0.11, 0.2, 0.3], [0.3, 0, -0.28]);
-  add(head, new THREE.BoxGeometry(0.2, 0.09, 0.16), furD, [0.11, 0.2, 0.3], [0.3, 0, 0.28]);
+  add(head, new THREE.BoxGeometry(0.2, 0.08, 0.12), furD, [-0.11, 0.215, 0.27], [0.2, 0, -0.28]);
+  add(head, new THREE.BoxGeometry(0.2, 0.08, 0.12), furD, [0.11, 0.215, 0.27], [0.2, 0, 0.28]);
   add(head, new THREE.BoxGeometry(0.1, 0.06, 0.07), fur(0x14181e), [0, 0.03, 0.34]);
   add(head, new THREE.BoxGeometry(0.2, 0.05, 0.05), fur(0x0b0a0c), [0, -0.06, 0.29]);
   const eyeColor = new THREE.Color(0.35, 0.85, 1.6);
-  const eyes = [makeEye(head, -0.1, 0.115, 0.335, 0.026, eyeColor), makeEye(head, 0.1, 0.115, 0.335, 0.026, eyeColor)];
+  const eyes = [makeEye(head, -0.1, 0.1, 0.345, 0.03, eyeColor), makeEye(head, 0.1, 0.1, 0.345, 0.03, eyeColor)];
   for (let i = 0; i < 14; i++) {
     const a = -0.6 + (i / 13) * (Math.PI + 1.2);
-    const m = add(head, tuft, i % 2 ? furB : furD, [Math.cos(a) * 0.33, 0.08 + Math.sin(a) * 0.26, -0.02 + rnd() * 0.12]);
-    m.rotation.set(Math.PI + (rnd() - 0.5) * 0.5, rnd() * 3, -Math.cos(a) * 0.9);
-    m.scale.setScalar(0.6 + rnd() * 0.5);
+    const m = add(head, tuft, i % 2 ? furB : furD, [Math.cos(a) * 0.3, 0.08 + Math.sin(a) * 0.24, -0.04 + rnd() * 0.1]);
+    m.rotation.set(Math.PI + (rnd() - 0.5) * 0.3, rnd() * 3, -Math.cos(a) * 0.5);
+    m.scale.set(1.1, 0.6 + rnd() * 0.3, 1.1);
   }
   const jaw = new THREE.Group();
   jaw.position.set(0, -0.05, 0.1);
@@ -154,9 +158,9 @@ function buildYeti() {
       add(g, new THREE.BoxGeometry(0.075, 0.07, 0.15), skin, [side * -0.06 + (f - 1.5) * 0.09, -0.75, 0.76], [0.25, 0, 0]);
     }
     for (let i = 0; i < 7; i++) {
-      const m = add(g, tuft, i % 2 ? furB : furD, [side * 0.05 + (rnd() - 0.5) * 0.3, -0.3 - rnd() * 0.3, 0.1 + rnd() * 0.35]);
-      m.rotation.set(Math.PI + (rnd() - 0.5) * 0.6, rnd() * 3, (rnd() - 0.5) * 0.6);
-      m.scale.setScalar(0.6 + rnd() * 0.5);
+      const m = add(g, tuft, i % 2 ? furB : furD, [side * 0.05 + (rnd() - 0.5) * 0.22, -0.3 - rnd() * 0.3, 0.1 + rnd() * 0.3]);
+      m.rotation.set(Math.PI + (rnd() - 0.5) * 0.3, rnd() * 3, (rnd() - 0.5) * 0.3);
+      m.scale.set(1.2, 0.6 + rnd() * 0.3, 1.2);
     }
     icicles(g, ice, [[side * 0.1, -0.62, 0.3, 0.14], [side * -0.08, -0.6, 0.45, 0.1]]);
     return g;
@@ -193,12 +197,12 @@ function horn(parent, side, mats) {
 function buildKrampus() {
   const rnd = mulberry(23);
   const root = new THREE.Group();
-  const furK = fur(0x241a16);
-  const furK2 = fur(0x35271f);
-  const skinK = fur(0x57423a, { roughness: 0.75 });
+  const furK = fur(0x3a2a22);
+  const furK2 = fur(0x52392c);
+  const skinK = fur(0x7a5a4c, { roughness: 0.75 });
   const dark = fur(0x0c0908);
-  const boneD = fur(0x3a2e24, { roughness: 0.6 });
-  const bone = fur(0x9a8a6c, { roughness: 0.55 });
+  const boneD = fur(0x7a6850, { roughness: 0.6 });
+  const bone = fur(0xc9b894, { roughness: 0.55 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x55504a, metalness: 0.85, roughness: 0.4, flatShading: true });
   const gold = new THREE.MeshStandardMaterial({ color: 0xc79a34, metalness: 0.9, roughness: 0.3, emissive: 0x3a2400, emissiveIntensity: 0.6, flatShading: true });
 
