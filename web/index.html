@@ -18,7 +18,7 @@
     <div class="row small"><span id="hand-no">hand 1 of 12</span><span id="blinds">blinds 1/2</span></div>
     <div class="row small controls">
       <a id="home" class="home" href="/" title="Back to the landing page">&larr;</a><button data-pace="1.6" title="Slow">slow</button><button data-pace="1" class="on" title="Normal">normal</button><button data-pace="0.45" title="Fast">fast</button>
-      <button id="mute" title="Sound on or off">sound on</button>
+      <button id="mute" title="Sound on or off">sound on</button><button id="board-btn" title="Tonight's board">board</button>
     </div>
   </section>
 
@@ -74,6 +74,13 @@
   </section>
 </div>
 
+<div id="board-pop" class="overlay hidden">
+  <div class="card">
+    <div class="row"><h2>Tonight's table</h2><button id="board-close" title="Close">&times;</button></div>
+    <p id="board-pop-count" class="small dim"></p>
+    <ol id="board-pop-rows"></ol>
+  </div>
+</div>
 <div id="banner" class="hidden"></div>
 <div id="toast" class="hidden"></div>
 

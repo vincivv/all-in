@@ -484,7 +484,36 @@ function connect() {
     toast('Lost the connection to the table. Reconnecting.'); setTimeout(connect, 1500);
   };
 }
+// -- tonight's board, as a small popup over the table -------------------------------------
+let boardTimer = null;
+async function fillBoard() {
+  try {
+    const response = await fetch('/api/board', { cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json();
+    const me = $('#player-name').value.trim();
+    $('#board-pop-count').textContent = data.players ? `${data.players} ${data.players === 1 ? 'player' : 'players'} tonight` : 'No one on the board yet.';
+    $('#board-pop-rows').replaceChildren(...data.rows.map((row, index) => {
+      const item = make('li', row.name === me && row.live ? 'me' : '');
+      const name = make('span', 'nm', row.name);
+      if (row.live) name.append(make('small', '', `hand ${row.hand}/${row.hands}`));
+      const keys = make('span', 'ks');
+      if (row.keys.length) keys.append(...row.keys.map(keyDot)); else keys.append(make('em', '', 'no keys'));
+      item.append(make('span', 'rank', String(index + 1)), name, keys, make('span', 'cn', String(row.coins)));
+      return item;
+    }));
+  } catch (error) { /* the board is optional */ }
+}
+function openBoard() { $('#board-pop').classList.remove('hidden'); fillBoard(); clearInterval(boardTimer); boardTimer = setInterval(fillBoard, 3000); }
+function closeBoard() { $('#board-pop').classList.add('hidden'); clearInterval(boardTimer); }
+function needName() {      // a name is required: it goes on tonight's board
+  const row = $('#name-row');
+  row.classList.remove('need'); void row.offsetWidth; row.classList.add('need');
+  $('#player-name').placeholder = 'type your name first';
+  $('#player-name').focus();
+}
 function startNight(seed) {
+  if (!$('#player-name').value.trim()) { needName(); return; }
   replayRun += 1; document.body.classList.remove('replay');
   $('#job').classList.add('hidden');
   sound.start();
@@ -541,12 +570,18 @@ function wire() {
   $('#mode-human').addEventListener('click', () => setMode('human'));
   $('#mode-helper').addEventListener('click', () => setMode('helper'));
   $('#start').addEventListener('click', () => startNight());
+  $('#player-name').addEventListener('input', () => $('#name-row').classList.remove('need'));
+  $('#player-name').addEventListener('keydown', (event) => { if (event.key === 'Enter') startNight(); });
+  $('#board-btn').addEventListener('click', openBoard);
+  $('#board-close').addEventListener('click', closeBoard);
+  $('#board-pop').addEventListener('click', (event) => { if (event.target === $('#board-pop')) closeBoard(); });
   $('#again-same').addEventListener('click', () => startNight(state.seed));
   $('#again-new').addEventListener('click', () => { replayRun += 1; $('#end').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#title').classList.remove('hidden'); send({ type: 'status' }); listRuns().catch(() => {}); });
   $('#replay').addEventListener('click', () => replay($('#runs').value));
   $('#approve').addEventListener('click', () => send({ type: 'approval', ok: true }));
   $('#deny').addEventListener('click', () => send({ type: 'approval', ok: false }));
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('#board-pop').classList.contains('hidden')) { closeBoard(); return; }
     if (event.target.matches('input, textarea, select')) { if (event.key === 'Escape') event.target.blur(); return; }
     const key = event.key.toLowerCase();
     if (key === 'enter' && !$('#hud').classList.contains('hidden')) { $('#talk-input').focus(); event.preventDefault(); }
