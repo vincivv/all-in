@@ -35,7 +35,7 @@ input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px s
 .panel h3.sub { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 ul { list-style: none; margin: 0; padding: 0; }
 
-#clock { top: 14px; left: 14px; width: 252px; padding: 8px 10px; }
+#clock { top: 14px; left: 14px; width: max-content; min-width: 226px; padding: 8px 10px; }   /* grows to fit its buttons in any font */
 #time { font-size: 24px; font-weight: 700; color: var(--cold); text-shadow: 0 0 12px rgba(120,170,230,0.6); }
 #night-bar { height: 6px; background: #1a1712; border: 1px solid var(--line); margin: 6px 0; }
 #night-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #36507a, #e3a24a); transition: width 1s; }
