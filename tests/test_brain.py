@@ -94,16 +94,26 @@ INFO = {"options": ["fold", "call"], "min_raise_to": 4, "max_raise_to": 20, "to_
         "current_bet": 2, "equity": 0.5, "price": 0.3, "opponents": 2, "tilt": 10}
 
 
-def fake_agent_sdk(fail=False):
-    """The agent SDK as its documentation describes it, with nothing behind it."""
+def fake_agent_sdk(fail=False, plan="paid"):
+    """The agent SDK with nothing behind it. A free plan lists no models and only answers on "auto"."""
     log = {"made": [], "sent": [], "closed": 0, "folder": None}
 
     class Run:
+        def __init__(self, model):
+            self.model = model
+
         async def wait(self):
+            if plan == "free" and self.model != "auto":
+                return types.SimpleNamespace(result="", status="error", usage=None,
+                                             error_message="Model unavailable on Free")
             return types.SimpleNamespace(result="Here you go: " + json.dumps(GOOD), status="finished",
-                                         usage={"input_tokens": 700, "output_tokens": 40})
+                                         usage=types.SimpleNamespace(input_tokens=700, output_tokens=40),
+                                         model=types.SimpleNamespace(id="default"))
 
     class Agent:
+        def __init__(self, model):
+            self.model = model
+
         async def close(self):
             log["closed"] += 1
 
@@ -111,7 +121,7 @@ def fake_agent_sdk(fail=False):
             log["sent"].append(message)
             if fail and len(log["sent"]) > 1:        # the start-up test call works, the table's calls do not
                 raise RuntimeError("the bridge went away, key grok_test_key")
-            return Run()
+            return Run(self.model)
 
     class AsyncClient:
         @staticmethod
@@ -120,11 +130,13 @@ def fake_agent_sdk(fail=False):
             return AsyncClient()
 
         async def list_models(self, api_key):
+            if plan == "free":
+                raise RuntimeError("[plan_required] not available for free users")
             return [types.SimpleNamespace(id="composer-2.5"), types.SimpleNamespace(id="grok-build-1")]
 
         async def create_agent(self, options):
             log["made"].append(options)
-            return Agent()
+            return Agent(options.model)
 
         async def aclose(self):
             log["closed"] += 100
@@ -183,6 +195,29 @@ class AgentKeys(unittest.TestCase):
         self.assertIn("DIFFERENT RULES", table[4])                  # new rules mean a fresh agent, not a confused one
         self.assertEqual(len(log["made"]), 1 + 2 + 1 + 1)           # test, yeti twice (2 turns each), dracula, yeti again
         self.assertEqual(brain.tokens_in, 700 * 6)
+
+    def test_a_free_plan_falls_back_to_the_auto_model(self):
+        sdk, log = fake_agent_sdk(plan="free")
+        brain = self.started(sdk)
+        self.assertTrue(brain.live)
+        self.assertEqual(brain.model, "auto")
+        move = asyncio.run(brain.decide(CHARACTERS["yeti"], "s", "u", INFO))
+        self.assertFalse(move["stand_in"])
+
+    def test_a_model_the_plan_refuses_steps_down_to_auto(self):
+        sdk, log = fake_agent_sdk(plan="free")
+
+        async def go():
+            brain = Brain()
+            await brain.start()
+            return brain
+        settings = {name: value for name, value in os.environ.items() if name not in ("CURSOR_API_KEY", "GROK_BUILD_API_KEY")}
+        settings.update(XAI_API_KEY="grok_test_key", AGENT_MODEL="composer-2.5")
+        with mock.patch.dict(os.environ, settings, clear=True), mock.patch.dict(sys.modules, {"cursor_sdk": sdk}):
+            brain = asyncio.run(go())
+        self.assertTrue(brain.live)
+        self.assertEqual(brain.model, "auto")
+        self.assertEqual([options.model for options in log["made"]], ["composer-2.5", "auto"])
 
     def test_a_failing_agent_gives_a_labelled_stand_in_move(self):
         sdk, log = fake_agent_sdk(fail=True)

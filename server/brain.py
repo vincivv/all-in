@@ -11,7 +11,8 @@ StandIn   a small rule-based substitute used only when there is no key, or when 
     XAI_MODEL          model for the three opponents   (default grok-4.3)
     XAI_HELPER_MODEL   model for Ace, your helper      (default grok-4.7)
     XAI_REASONING      reasoning effort to ask for     (default none; models that refuse it get their default)
-    AGENT_MODEL        model for Grok Build agents     (default: a Grok model if the account lists one)
+    AGENT_MODEL        model for Grok Build agents     (default: a Grok model if the account lists one, else auto,
+                       where Grok Build picks the model; a free plan allows little else)
     AGENT_TURNS        turns before a character's agent is replaced by a fresh one (default 8)
 """
 import asyncio
@@ -120,6 +121,7 @@ class AgentRoute:
         self.sdk = self.client = None
         self.key = self.folder = ""
         self.models = []
+        self.answered_by = ""       # the model that really answered last, as the service reports it
         self.held = {}      # who -> {"agent", "turns", "model", "rules"}
         self.locks = {}
 
@@ -188,6 +190,8 @@ class AgentRoute:
                 await self._drop(who)
                 why = getattr(result, "error_message", None) or getattr(result, "status", None) or "with no text"
                 raise BrainError(f"the agent run ended: {str(why)[:140]}")
+            answered = getattr(result, "model", None)
+            self.answered_by = str(getattr(answered, "id", answered) or "")
             return text, getattr(result, "usage", None)
 
     async def close(self):
@@ -291,21 +295,23 @@ class Brain:
             return
         self.agents = agents
         wanted = os.environ.get("AGENT_MODEL", "").strip()
-        if wanted:
-            self.model = self.helper_model = wanted
-        else:
-            grok = sorted(name for name in agents.models if str(name).startswith("grok"))
-            self.model = self.helper_model = grok[-1] if grok else "composer-2.5"
-        try:
-            started = time.time()
-            answer = await self._ask(self.model, "You are a test.", 'Reply with the JSON object {"feeling": "ready", '
-                                     '"tilt": 0, "thought": "", "say": "", "note": ""}', REPLY_SCHEMA, who="test")
-            await agents._drop("test")
-            self.live = True
-            self.status = f"Grok Build agents connected: {self.model}, one agent per character, no tools " \
-                          f"(first answer in {time.time() - started:.1f}s, feeling {answer.get('feeling', '?')})"
-        except BrainError as problem:
-            self.status = f"the agent did not answer the test call: {problem}"
+        grok = sorted(name for name in agents.models if str(name).startswith("grok"))
+        first = wanted or (grok[-1] if grok else "auto")
+        problem = "no answer"
+        for model in dict.fromkeys([first, "auto"]):        # "auto" is on every plan; a free plan has little else
+            self.model = self.helper_model = model
+            try:
+                started = time.time()
+                answer = await self._ask(model, "You are a test.", 'Reply with the JSON object {"feeling": "ready", '
+                                         '"tilt": 0, "thought": "", "say": "", "note": ""}', REPLY_SCHEMA, who="test")
+                await agents._drop("test")
+                self.live = True
+                self.status = f"Grok Build agents connected: model {model}, one agent per character, no tools " \
+                              f"(first answer in {time.time() - started:.1f}s, feeling {answer.get('feeling', '?')})"
+                return
+            except BrainError as failed:
+                problem = failed
+        self.status = f"the agent did not answer the test call: {problem}"
 
     async def close(self):
         if self.agents:
