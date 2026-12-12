@@ -7,7 +7,7 @@ StandIn   a small rule-based substitute used only when there is no key, or when 
           fails. The screen always says when a stand-in made the move.
 
     XAI_API_KEY        the key, or a 1Password secret reference (op://vault/item/field)
-    CURSOR_API_KEY     a Grok Build agent key, if you keep it under the agent SDK's own name
+    GROK_BUILD_API_KEY a Grok Build agent key, if you keep it under the agent SDK's own name (or CURSOR_API_KEY)
     XAI_MODEL          model for the three opponents   (default grok-4.3)
     XAI_HELPER_MODEL   model for Ace, your helper      (default grok-4.7)
     XAI_REASONING      reasoning effort to ask for     (default none; models that refuse it get their default)
@@ -112,15 +112,20 @@ class AgentRoute:
     """One Grok Build agent per character, through the agent SDK (pip install cursor-sdk).
 
     What players type reaches these models, so every agent is made with no tools at all (no shell,
-    no files, no web) and is pointed at an empty folder. It can only answer with text.
+    no files, no web), loads no settings or rules from this computer, and is pointed at an empty
+    folder. It can only answer with text.
     """
 
     def __init__(self):
-        self.sdk = self.client = self.opened = None
-        self.folder = ""
+        self.sdk = self.client = None
+        self.key = self.folder = ""
         self.models = []
-        self.held = {}      # who -> {"agent", "opened", "turns", "model", "rules"}
+        self.held = {}      # who -> {"agent", "turns", "model", "rules"}
         self.locks = {}
+
+    def _say(self, problem):
+        text = describe(problem)
+        return text.replace(self.key, "[key]") if self.key else text
 
     async def start(self, key):
         try:
@@ -128,25 +133,26 @@ class AgentRoute:
         except ImportError:
             raise BrainError("this key runs Grok Build agents, and the agent SDK is not installed "
                              "(pip install cursor-sdk)")
-        os.environ.setdefault("CURSOR_API_KEY", key)       # the SDK and its bridge read the key from here
-        self.sdk = cursor_sdk
+        self.sdk, self.key = cursor_sdk, key
         self.folder = tempfile.mkdtemp(prefix="all-in-agents-")
         try:
-            self.opened = await asyncio.wait_for(cursor_sdk.AsyncClient.launch_bridge(workspace=self.folder), 60)
-            self.client = await self.opened.__aenter__()
+            self.client = await asyncio.wait_for(cursor_sdk.AsyncClient.launch_bridge(workspace=self.folder), 60)
         except Exception as problem:
-            raise BrainError(f"the agent SDK did not start: {describe(problem)}")
+            raise BrainError(f"the agent SDK did not start: {self._say(problem)}")
         try:
-            listed = await asyncio.wait_for(self.client.models.list(), 30)
-            self.models = [getattr(entry, "id", entry) for entry in getattr(listed, "data", listed)]
-        except Exception:
-            self.models = []        # not every account can list models; the default still works
+            listed = await asyncio.wait_for(self.client.list_models(api_key=key), 30)
+            self.models = [entry.id for entry in listed]
+        except Exception as problem:
+            if type(problem).__name__ in ("AuthenticationError", "PermissionDeniedError"):
+                await self.close()
+                raise BrainError(f"Grok Build refused the key: {self._say(problem)}")
+            self.models = []        # the list is a nicety; the default model still works without it
 
     async def _drop(self, who):
         held = self.held.pop(who, None)
         if held:
             try:
-                await asyncio.wait_for(held["opened"].__aexit__(None, None, None), 10)
+                await asyncio.wait_for(held["agent"].close(), 10)
             except Exception:
                 pass
 
@@ -155,9 +161,11 @@ class AgentRoute:
         if held and held["turns"] < AGENT_TURNS and held["model"] == model and held["rules"] == rules:
             return held
         await self._drop(who)
-        opened = await asyncio.wait_for(self.client.agents.create(
-            model=model, tools=[], local=self.sdk.LocalAgentOptions(cwd=self.folder)), AGENT_WAIT)
-        held = {"agent": await opened.__aenter__(), "opened": opened, "turns": 0, "model": model, "rules": rules}
+        options = self.sdk.AgentOptions(
+            model=model, api_key=self.key, name=f"all-in {who}", tools=[],
+            local=self.sdk.LocalAgentOptions(cwd=self.folder, setting_sources=[], load_parent_rules=False))
+        agent = await asyncio.wait_for(self.client.create_agent(options), AGENT_WAIT)
+        held = {"agent": agent, "turns": 0, "model": model, "rules": rules}
         self.held[who] = held
         return held
 
@@ -173,23 +181,24 @@ class AgentRoute:
                 result = await asyncio.wait_for(run.wait(), AGENT_WAIT)
             except Exception as problem:
                 await self._drop(who)
-                raise BrainError(f"agent: {describe(problem)}")
+                raise BrainError(f"agent: {self._say(problem)}")
             held["turns"] += 1
             text = getattr(result, "result", None) or ""
             if not text:
                 await self._drop(who)
-                raise BrainError(f"the agent run ended {getattr(result, 'status', 'with no text')}")
+                why = getattr(result, "error_message", None) or getattr(result, "status", None) or "with no text"
+                raise BrainError(f"the agent run ended: {str(why)[:140]}")
             return text, getattr(result, "usage", None)
 
     async def close(self):
         for who in list(self.held):
             await self._drop(who)
-        if self.opened:
+        if self.client:
             try:
-                await asyncio.wait_for(self.opened.__aexit__(None, None, None), 10)
+                await asyncio.wait_for(self.client.aclose(), 10)
             except Exception:
                 pass
-            self.opened = self.client = None
+            self.client = None
 
 
 def describe(problem):
@@ -235,7 +244,8 @@ class Brain:
         }
 
     async def start(self):
-        key = os.environ.get("CURSOR_API_KEY", "").strip() or os.environ.get("XAI_API_KEY", "").strip()
+        agent_key = os.environ.get("GROK_BUILD_API_KEY", "").strip() or os.environ.get("CURSOR_API_KEY", "").strip()
+        key = agent_key or os.environ.get("XAI_API_KEY", "").strip()
         if key.startswith("op://"):
             try:
                 key = await op("read", key)
@@ -245,7 +255,7 @@ class Brain:
         if not key or key.startswith("paste-"):
             return
         self.key = key
-        if os.environ.get("CURSOR_API_KEY", "").strip() or key.startswith(AGENT_KEY_STARTS):
+        if agent_key or key.startswith(AGENT_KEY_STARTS):
             await self._start_agents(key)
             return
         self.http = httpx.AsyncClient(timeout=45, headers={"Authorization": f"Bearer {key}"})

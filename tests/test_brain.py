@@ -104,44 +104,34 @@ def fake_agent_sdk(fail=False):
                                          usage={"input_tokens": 700, "output_tokens": 40})
 
     class Agent:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *problem):
+        async def close(self):
             log["closed"] += 1
 
         async def send(self, message):
             log["sent"].append(message)
             if fail and len(log["sent"]) > 1:        # the start-up test call works, the table's calls do not
-                raise RuntimeError("the bridge went away")
+                raise RuntimeError("the bridge went away, key grok_test_key")
             return Run()
-
-    class Agents:
-        async def create(self, **options):
-            log["made"].append(options)
-            return Agent()
-
-    class Models:
-        async def list(self):
-            return [types.SimpleNamespace(id="composer-2.5"), types.SimpleNamespace(id="grok-build-1")]
-
-    class Client:
-        agents, models = Agents(), Models()
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *problem):
-            pass
 
     class AsyncClient:
         @staticmethod
         async def launch_bridge(workspace):
             log["folder"] = workspace
-            return Client()
+            return AsyncClient()
+
+        async def list_models(self, api_key):
+            return [types.SimpleNamespace(id="composer-2.5"), types.SimpleNamespace(id="grok-build-1")]
+
+        async def create_agent(self, options):
+            log["made"].append(options)
+            return Agent()
+
+        async def aclose(self):
+            log["closed"] += 100
 
     module = types.ModuleType("cursor_sdk")
     module.AsyncClient = AsyncClient
+    module.AgentOptions = lambda **options: types.SimpleNamespace(**options)
     module.LocalAgentOptions = lambda **options: types.SimpleNamespace(**options)
     return module, log
 
@@ -154,7 +144,8 @@ class AgentKeys(unittest.TestCase):
             brain = Brain()
             await brain.start()
             return brain
-        settings = {name: value for name, value in os.environ.items() if name not in ("CURSOR_API_KEY", "AGENT_MODEL")}
+        settings = {name: value for name, value in os.environ.items()
+                    if name not in ("CURSOR_API_KEY", "GROK_BUILD_API_KEY", "AGENT_MODEL")}
         settings["XAI_API_KEY"] = key
         with mock.patch.dict(os.environ, settings, clear=True), mock.patch.dict(sys.modules, {"cursor_sdk": sdk}):
             return asyncio.run(go())
@@ -168,8 +159,10 @@ class AgentKeys(unittest.TestCase):
         self.assertEqual(brain.model, "grok-build-1")               # a Grok model when the account lists one
         self.assertIn("no tools", brain.status)
         for options in log["made"]:
-            self.assertEqual(options["tools"], [])                  # text only: no shell, no files, no web
-            self.assertEqual(options["local"].cwd, log["folder"])
+            self.assertEqual(options.tools, [])                     # text only: no shell, no files, no web
+            self.assertEqual(options.local.cwd, log["folder"])
+            self.assertEqual(options.local.setting_sources, [])     # none of this computer's settings or rules
+            self.assertIs(options.local.load_parent_rules, False)
         self.assertEqual(os.listdir(log["folder"]), [])             # and an empty folder to stand in
 
     def test_a_character_keeps_its_agent_and_hears_the_rules_once(self):
@@ -198,6 +191,7 @@ class AgentKeys(unittest.TestCase):
         self.assertTrue(move["stand_in"])
         self.assertEqual(brain.failures, 1)
         self.assertIn("agent", brain.status)
+        self.assertNotIn("grok_test_key", brain.status)             # an error never repeats the key
 
     def test_without_the_sdk_the_screen_says_what_is_missing(self):
         brain = self.started(None)                                  # None makes "import cursor_sdk" fail
