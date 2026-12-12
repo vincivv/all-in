@@ -35,12 +35,12 @@ input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px s
 .panel h3.sub { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 ul { list-style: none; margin: 0; padding: 0; }
 
-#clock { top: 14px; left: 14px; width: 226px; padding: 8px 10px; }
+#clock { top: 14px; left: 14px; width: 252px; padding: 8px 10px; }
 #time { font-size: 24px; font-weight: 700; color: var(--cold); text-shadow: 0 0 12px rgba(120,170,230,0.6); }
 #night-bar { height: 6px; background: #1a1712; border: 1px solid var(--line); margin: 6px 0; }
 #night-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #36507a, #e3a24a); transition: width 1s; }
 .controls { margin-top: 8px; gap: 4px; }
-.controls button { padding: 3px 6px; font-size: 11px; }
+.controls button { padding: 3px 6px; font-size: 11px; white-space: nowrap; }
 
 #board-panel { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
 #pot { font-size: 16px; text-shadow: 0 2px 6px #000; margin-bottom: 6px; }
@@ -185,6 +185,12 @@ button.big { font-size: 18px; padding: 12px; }
 #replay-row select { max-width: 330px; }
 body.replay #clock::after { content: "REPLAY OF A RECORDED NIGHT"; display: block; margin-top: 6px; color: var(--gold); font-size: 11px; letter-spacing: 0.08em; }
 
+/* the small way back to the landing page */
+a.home { display: inline-flex; align-items: center; justify-content: center; color: var(--dim); text-decoration: none;
+  border: 2px solid var(--line); background: #17140f; padding: 3px 7px; font-size: 11px; line-height: 1; }
+a.home:hover { color: var(--ink); border-color: var(--ink); }
+a.home.corner { position: absolute; top: 16px; left: 16px; padding: 6px 10px; letter-spacing: 0.08em; text-transform: uppercase; }
+
 /* Phones (people arrive by scanning the QR code): a quiet frame round the table. One slim bar on top
    (hand, the six workshop lamps, sound), the cards on the felt, your hand at the bottom. The talk log,
    the clock, the speed buttons and the minds panel stay off; speech shows in the bubbles. */
@@ -198,11 +204,14 @@ body.replay #clock::after { content: "REPLAY OF A RECORDED NIGHT"; display: bloc
   #clock > .row:first-child, #clock .controls button[data-pace], #blinds { display: none; }
   #clock .row.small { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
   #clock .controls { margin: 0; }
+  #clock .row.small:not(.controls) { padding-left: 28px; font-size: 10px; letter-spacing: 0.03em; }
+  #home { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); padding: 3px 7px; border-width: 1px; font-size: 12px; }
+  a.home.corner { top: 10px; left: 10px; padding: 4px 8px; font-size: 10px; border-width: 1px; }
   #mute { padding: 2px 7px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; border-width: 1px; }
   #night-bar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; margin: 0; border: 0; background: transparent; }
   body.replay #clock::after { display: none; }
 
-  #workshop { top: 4px; left: 50%; right: auto; transform: translateX(-50%); width: 168px; padding: 0; border: 0; background: none; }
+  #workshop { top: 4px; left: 50%; right: auto; transform: translateX(-50%); width: 150px; padding: 0; border: 0; background: none; }
   #workshop h3, #workshop #job, #vault-line, #services .who { display: none; }
   #services { gap: 2px; }
   #services li { padding: 0; gap: 2px; font-size: 7px; letter-spacing: 0.02em; background: none; border: 0; }
@@ -250,6 +259,7 @@ body.replay #clock::after { content: "REPLAY OF A RECORDED NIGHT"; display: bloc
 
   #hero-bubble { bottom: calc(var(--seat-h, 104px) + 48px); }
   #minds { display: none; }
+  @media (max-width: 380px) { #workshop { left: calc(50% + 12px); } }
   #toast { top: 96px; bottom: auto; max-width: 92vw; font-size: 12px; }
   #banner { font-size: 30px; }
 }
