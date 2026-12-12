@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+.claude/
+.DS_Store
+runs/
+
+# starter-doc setup file: import into 1Password, then delete
+*.env

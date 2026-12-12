@@ -1,0 +1,62 @@
+# All In
+
+A Christmas Eve card game for the keys to Santa's workshop. Built for Santa's Agenthon (1Password x Grok Bot).
+
+The elves gambled away five of the six enchanted keys that run the workshop. You take the last chair in the back room of the Frozen Antler and try to win them back from the Yeti, Krampus and Count Dracula before dawn. Play the hands yourself, or brief Ace the elf and send him in.
+
+Challenge: **Santa's Chief of Staff** ("Coordinate a team of agents to get the whole workshop running again"). Every key that comes home switches one workshop machine back on.
+
+## What is real
+
+- **The opponents are Grok.** Each one has a personality, a reason to be at the table, a secret want and things that get under its skin ([server/characters.py](server/characters.py)). Every bet and every line comes from the model. Nothing they say or do is scripted, so the same cards give a different night each time.
+- **Talk changes the game.** What you or Ace say reaches the model you say it to. It reports how it feels and how far on tilt it is, and that carries into its next decision.
+- **The referee is plain code.** Texas Hold'em rules, side pots and the odds tool are ordinary Python ([server/table.py](server/table.py), [server/odds.py](server/odds.py)). Models are told their hand and their win chance; they decide what to do with it.
+- **Keys live in 1Password.** Each player has a vault. A key is an item whose value is generated inside 1Password and never read by the game. A player who loses every coin pays with a key: the item moves to the winner's vault. A workshop machine runs only while it can read its key from the workshop vault ([scripts/workshop_service.py](scripts/workshop_service.py)).
+- **Cards are sealed in 1Password.** Each player's two cards go into that player's own vault, and a character's prompt is built only from what its own vault returns. No model ever holds another player's cards, so none can leak them.
+- **Santa stays in charge.** In helper mode Ace has to ask before going all in, and code enforces it.
+
+## Run it
+
+```bash
+pip install fastapi uvicorn httpx
+```
+
+With a 1Password Environment that holds `XAI_API_KEY` (the starter doc's `santa-elf` Environment works):
+
+```bash
+./run.sh <environmentID>
+```
+
+Then open http://localhost:8765.
+
+Without an Environment ID, `./run.sh` still starts the game. With no xAI key the opponents are rule-based stand-ins, and with no 1Password sign-in the vault is kept in memory. The screen says so in both cases.
+
+Check the 1Password side on your own account (creates five `allin-` vaults, moves a key and moves it back):
+
+```bash
+python3 -m server.vault check
+```
+
+Tests (no network needed):
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `XAI_API_KEY` | none | xAI key, or an `op://vault/item/field` reference |
+| `XAI_MODEL` | `grok-4.3` | model for the three opponents |
+| `XAI_HELPER_MODEL` | `grok-4.7` | model for Ace |
+| `ALLIN_VAULT` | `auto` | `memory` forces the stand-in vault |
+| `ALLIN_SEAL_CARDS` | `1` | `0` keeps keys in 1Password but not cards (fewer calls) |
+
+## Also in this repo
+
+`santa-elf/` is the starter project from the hackathon doc: a shopping elf that reads every secret from a 1Password Environment.
+
+## Credits
+
+3D with [three.js](https://threejs.org) (MIT). All models, textures and sounds are made in code. The music-box tune is "God Rest Ye Merry, Gentlemen" (traditional).

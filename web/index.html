@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>All In</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="scan"></div>
+
+<div id="hud" class="hidden">
+  <section id="clock" class="panel">
+    <div class="row"><span id="time">00:00</span><span class="dim">dawn 06:00</span></div>
+    <div id="night-bar"><i></i></div>
+    <div class="row small"><span id="hand-no">hand 1 of 12</span><span id="blinds">blinds 1/2</span></div>
+    <div class="row small controls">
+      <button data-pace="1.6" title="Slow">slow</button><button data-pace="1" class="on" title="Normal">normal</button><button data-pace="0.45" title="Fast">fast</button>
+      <button id="mute" title="Sound on or off">sound on</button>
+    </div>
+  </section>
+
+  <section id="board-panel">
+    <div id="pot"><span class="coin"></span><b id="pot-n">0</b><span class="dim"> in the pot</span></div>
+    <div id="board"></div>
+  </section>
+
+  <section id="workshop" class="panel">
+    <h3>Santa's workshop <span id="online">0 of 6 running</span></h3>
+    <ul id="services"></ul>
+    <h3 class="sub">1Password <span id="vault-kind">stand-in</span></h3>
+    <ul id="vault-feed"></ul>
+  </section>
+
+  <div id="plates"></div>
+  <div id="hero-bubble" class="bubble hidden"></div>
+
+  <section id="talk" class="panel">
+    <ul id="talk-log"></ul>
+    <form id="talk-form" autocomplete="off">
+      <div id="talk-to"></div>
+      <input id="talk-input" maxlength="240" placeholder="Say something to the table">
+      <button>say</button>
+    </form>
+  </section>
+
+  <section id="seat" class="panel">
+    <div id="my-cards"></div>
+    <div id="my-info">
+      <div class="row"><span><span class="coin"></span><b id="my-stack">0</b> coins</span><span id="my-keys"></span></div>
+      <div id="facts" class="small"></div>
+      <div id="ace-mind" class="small hidden"></div>
+    </div>
+    <div id="actions" class="hidden">
+      <button data-act="fold" class="bad">fold</button>
+      <button data-act="check">check</button>
+      <button data-act="call">call</button>
+      <div id="raise-box">
+        <button data-act="raise">raise to <b id="raise-n">0</b></button>
+        <input id="raise-range" type="range" min="0" max="0" step="1">
+        <div class="presets"><button data-preset="min">min</button><button data-preset="half">half pot</button><button data-preset="pot">pot</button></div>
+      </div>
+      <button data-act="allin" class="hot">all in</button>
+    </div>
+    <div id="waiting" class="small dim"></div>
+  </section>
+
+  <section id="minds" class="panel">
+    <h3>What they were thinking <span id="minds-hand"></span></h3>
+    <ul id="minds-list"><li class="dim">Shown after each hand.</li></ul>
+    <div id="brain-line" class="small dim"></div>
+  </section>
+</div>
+
+<div id="banner" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<div id="approval" class="overlay hidden">
+  <div class="card">
+    <h2>Ace wants to go all in</h2>
+    <p id="approval-cards"></p>
+    <p id="approval-reason"></p>
+    <div id="approval-bar"><i></i></div>
+    <div class="row"><button id="approve" class="hot">let him</button><button id="deny" class="bad">no</button></div>
+  </div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="card wide">
+    <h1>ALL IN</h1>
+    <p class="tag">a Christmas Eve card game for the keys to Santa's workshop</p>
+    <div id="story"></div>
+    <div id="choices" class="hidden">
+      <div class="modes">
+        <button id="mode-human" class="mode on"><b>Take the chair</b><span>Play the hands yourself and talk to them.</span></button>
+        <button id="mode-helper" class="mode"><b>Send your helper</b><span>Brief Ace the elf. He plays and talks; you approve the big bets.</span></button>
+      </div>
+      <div id="helper-brief" class="hidden">
+        <label for="briefing">Tell Ace what you want and how to play</label>
+        <textarea id="briefing" rows="3" placeholder="Get the sleigh key back first. Play tight until Krampus is rattled, then push him. Be kind to the Yeti."></textarea>
+        <label class="check"><input type="checkbox" id="ask-all-in" checked> Ask me before any all-in</label>
+      </div>
+      <div class="row opts">
+        <label>Night length
+          <select id="hands"><option value="6">short (6 hands)</option><option value="12" selected>full (12 hands)</option><option value="20">long (20 hands)</option></select>
+        </label>
+        <label>Cards <input id="seed" placeholder="random" size="10" title="Type any word to get the same cards again"></label>
+      </div>
+      <button id="start" class="hot big">sit down</button>
+      <div id="badges" class="small"></div>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="card wide">
+    <h1 id="end-title">Dawn</h1>
+    <p id="end-line" class="tag"></p>
+    <ul id="end-keys"></ul>
+    <div id="end-stats" class="small"></div>
+    <div class="row"><button id="again-same" class="hot">same cards again</button><button id="again-new">new night</button></div>
+    <p class="small dim">Same cards, same odds tool. What they say and how they play will not repeat.</p>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
