@@ -402,8 +402,45 @@ const on = {
     event.result === 'lost' || event.result === 'dawn' ? sound.lose() : sound.win();
     setTimeout(() => $('#end').classList.remove('hidden'), 1800);
   },
+  job(event) {
+    const node = $('#job');
+    node.classList.remove('hidden'); node.classList.toggle('failed', event.state === 'failed');
+    node.textContent = event.text;
+    log(null, event.text);
+  },
   error(event) { toast(`The table hit a problem: ${event.text}`, 12000); },
 };
+
+// -- replaying a recorded night ---------------------------------------------------------
+let replayRun = 0;
+async function replay(name) {
+  const run = await (await fetch(`/api/runs/${name}`)).json();
+  if (!run.events) return;
+  const mine = ++replayRun;
+  sound.start();
+  document.body.classList.add('replay');
+  $('#title').classList.add('hidden'); $('#end').classList.add('hidden');
+  let last = 0;
+  for (const event of run.events) {
+    const gap = Math.min(6, Math.max(0, event.t - last)) * currentPace();
+    last = event.t;
+    if (gap > 0.02) await new Promise((done) => setTimeout(done, gap * 1000));
+    if (mine !== replayRun) return;
+    if (event.type === 'turn') event.human = false;
+    if (event.type === 'approval_request') continue;
+    try { if (on[event.type]) on[event.type](event); } catch (problem) { console.error(event.type, problem); }
+  }
+}
+async function listRuns() {
+  const runs = await (await fetch('/api/runs')).json();
+  if (!runs.length) return;
+  $('#runs').replaceChildren(...runs.map((run) => {
+    const option = make('option', '', `${run.name.slice(6, 12).replace(/(..)(..)(..)/, '$1:$2:$3')} ${run.mode === 'helper' ? 'Ace' : 'you'}, ${run.keys} keys home, ${run.grok ? 'Grok' : 'stand-in'}, ${Math.round(run.seconds / 60)} min`);
+    option.value = run.name;
+    return option;
+  }));
+  $('#replay-row').classList.remove('hidden');
+}
 
 // -- controls -------------------------------------------------------------------------
 function connect() {
@@ -415,6 +452,8 @@ function connect() {
   socket.onclose = () => { toast('Lost the connection to the table. Reconnecting.'); setTimeout(connect, 1500); };
 }
 function startNight(seed) {
+  replayRun += 1; document.body.classList.remove('replay');
+  $('#job').classList.add('hidden');
   sound.start();
   state.lastStart = {
     type: 'start', mode: state.mode, hands: Number($('#hands').value), seed: seed || $('#seed').value.trim() || undefined,
@@ -468,7 +507,8 @@ function wire() {
   $('#mode-helper').addEventListener('click', () => setMode('helper'));
   $('#start').addEventListener('click', () => startNight());
   $('#again-same').addEventListener('click', () => startNight(state.seed));
-  $('#again-new').addEventListener('click', () => { $('#end').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#title').classList.remove('hidden'); send({ type: 'status' }); });
+  $('#again-new').addEventListener('click', () => { replayRun += 1; $('#end').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#title').classList.remove('hidden'); send({ type: 'status' }); listRuns().catch(() => {}); });
+  $('#replay').addEventListener('click', () => replay($('#runs').value));
   $('#approve').addEventListener('click', () => send({ type: 'approval', ok: true }));
   $('#deny').addEventListener('click', () => send({ type: 'approval', ok: false }));
   document.addEventListener('keydown', (event) => {
@@ -506,4 +546,5 @@ wire();
 connect();
 requestAnimationFrame(placePlates);
 tellStory().catch(() => $('#choices').classList.remove('hidden'));
+listRuns().catch(() => {});
 loadScene().then((made) => { scene = made; if (Object.keys(state.seats).length) scene.setSeats(Object.values(state.seats).map((seat) => ({ id: seat.id, name: seat.name, kind: seat.kind }))); });

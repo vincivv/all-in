@@ -172,3 +172,9 @@ button.big { font-size: 18px; padding: 12px; }
   #workshop, #minds { width: 236px; } #talk { width: 260px; } #seat { left: 288px; right: 264px; gap: 8px; }
 }
 @media (max-width: 1020px) { #minds { display: none; } #seat { right: 14px; } }
+
+#job { margin-top: 6px; padding: 5px 6px; border: 1px dashed var(--green); color: #cfe9c9; line-height: 1.35; }
+#job.failed { border-color: var(--red); color: #f1b9b0; }
+#replay-row { justify-content: flex-start; gap: 10px; }
+#replay-row select { max-width: 330px; }
+body.replay #clock::after { content: "REPLAY OF A RECORDED NIGHT"; display: block; margin-top: 6px; color: var(--gold); font-size: 11px; letter-spacing: 0.08em; }

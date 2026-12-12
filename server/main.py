@@ -4,14 +4,16 @@
     op run --environment <environmentID> -- python3 -m uvicorn server.main:app --port 8765
 """
 import asyncio
+import json
 import os
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .brain import Brain
 from .characters import CHARACTERS, KEYS, STORY
-from .game import Night
+from .game import RUNS, Night
 from .vault import make_vault, op_ready
 
 WEB = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
@@ -45,6 +47,33 @@ def status():
 @app.get("/api/status")
 async def api_status():
     return status()
+
+
+@app.get("/api/runs")
+async def api_runs():
+    """Recorded nights, newest first, for replaying on stage if the network fails."""
+    found = []
+    if os.path.isdir(RUNS):
+        for name in sorted(os.listdir(RUNS), reverse=True):
+            if name.startswith("night-") and name.endswith(".json"):
+                try:
+                    with open(os.path.join(RUNS, name)) as file:
+                        run = json.load(file)
+                    found.append({"name": name, "mode": run.get("mode"), "result": run.get("result"),
+                                  "keys": len(run.get("keys_home", [])), "grok": bool(run.get("brain", {}).get("live")),
+                                  "vault": run.get("vault"), "seconds": int(run["events"][-1]["t"]) if run.get("events") else 0})
+                except (OSError, ValueError, KeyError):
+                    continue
+    return found[:30]
+
+
+@app.get("/api/runs/{name}")
+async def api_run(name: str):
+    path = os.path.join(RUNS, os.path.basename(name))
+    if not (name.startswith("night-") and name.endswith(".json") and os.path.isfile(path)):
+        return JSONResponse({"error": "no such recording"}, status_code=404)
+    with open(path) as file:
+        return json.load(file)
 
 
 @app.websocket("/ws")

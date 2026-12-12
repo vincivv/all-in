@@ -16,7 +16,13 @@ START_STACK = 24
 LEVELS = [(1, 2), (2, 4), (3, 6), (5, 10), (8, 16)]
 PAUSE = {"hand_start": 1.6, "blind": 0.45, "action": 1.0, "street": 1.7, "collect": 0.4,
          "reveal": 2.0, "showdown": 4.2, "deal": 1.6}
-RUNS = os.path.join(os.path.dirname(os.path.dirname(__file__)), "runs")
+ROOT = os.path.dirname(os.path.dirname(__file__))
+RUNS = os.path.join(ROOT, "runs")
+# When a key comes home, the worker that needs it goes straight back to work.
+# The wrapping line's worker is the shopping elf from the hackathon starter doc.
+WISHES = ["A cozy jacket for my brother, under $60", "Something shiny for grandma, under $200",
+          "A backpack for a student, under $120", "A gift for a gamer, under $130"]
+ELF_NEEDS = ["XAI_API_KEY", "FAKESTORE_USERNAME", "FAKESTORE_PASSWORD", "CARD_NUMBER", "SHIP_NAME", "SHIP_ADDRESS"]
 
 
 def speech_ms(text):
@@ -327,6 +333,24 @@ class Night:
         finally:
             self.replying.discard(seat_id)
 
+    async def back_to_work(self, key):
+        """A key just came home. If a real worker depends on it, run that worker now."""
+        if key != "wrap_line" or any(not os.environ.get(name) for name in ELF_NEEDS):
+            return
+        wish = random.choice(WISHES)
+        await self.emit("job", key=key, state="running", text=f'Shopping elf is back at work: "{wish}"')
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "python3", os.path.join(ROOT, "santa-elf", "elf_agent.py"), wish,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            out, _ = await asyncio.wait_for(process.communicate(), 120)
+            lines = [line.strip() for line in out.decode(errors="replace").splitlines() if line.strip()]
+            done = process.returncode == 0 and bool(lines)
+            await self.emit("job", key=key, state="done" if done else "failed",
+                            text=" ".join(lines[-2:])[:260] if lines else "The elf said nothing.")
+        except (asyncio.TimeoutError, OSError) as problem:
+            await self.emit("job", key=key, state="failed", text=f"The shopping elf did not finish: {type(problem).__name__}")
+
     def gift_named(self, seat_id, move):
         """The key a character has decided to give away, if the table allows it.
 
@@ -353,6 +377,7 @@ class Night:
         self.memory["hero"].append(f"Hand {self.number}: {seat.name} gave you {KEYS[key]['name']} freely, because of what you said.")
         await self.emit("key_move", key=key, name=KEYS[key]["name"], source=seat_id, target="hero", gift=True,
                         stack=seat.stack, real=self.vault.kind == "1password", **self.workshop())
+        self.spawn(self.back_to_work(key))
         await self.pause(3.2)
 
     async def handle(self, message):
@@ -404,6 +429,8 @@ class Night:
                 self.memory[taker.id].append(f"Hand {self.number}: you broke {seat.name} and took {KEYS[key]['name']}.")
                 await self.emit("key_move", key=key, name=KEYS[key]["name"], source=seat.id, target=taker.id,
                                 stack=seat.stack, real=self.vault.kind == "1password", **self.workshop())
+                if taker.id == "hero":
+                    self.spawn(self.back_to_work(key))
                 await self.pause(3.2)
             else:
                 seat.out = True
@@ -425,6 +452,8 @@ class Night:
         }
         await self.emit("night_end", result=kind, line=lines[kind], keys_home=home, count=len(home),
                         seed=self.seed, stats=self.stats, brain=self.brain.info(), **self.workshop())
+        if self.pace <= 0:      # tests and batch comparisons are not worth replaying
+            return
         try:
             os.makedirs(RUNS, exist_ok=True)
             path = os.path.join(RUNS, f"night-{time.strftime('%H%M%S')}-{self.mode}-{self.seed}.json")
