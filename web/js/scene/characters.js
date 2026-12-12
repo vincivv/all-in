@@ -169,7 +169,7 @@ function buildYeti() {
   head.add(anchor);
   body.scale.setScalar(0.86);
   body.position.y = 0.75;
-  return { kind: 'yeti', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.0, eyeGain: 2.2, jawMax: 0.45, anchor, seatR: 1.8 };
+  return { kind: 'yeti', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.0, eyeGain: 2.2, jawMax: 0.45, anchor, seatR: 1.8, topAbove: 0.56 };
 }
 
 // ------------------------------------------------------------------ krampus
@@ -321,7 +321,7 @@ function buildKrampus() {
   body.scale.setScalar(1.22);
   body.position.y = 0.69;
   return {
-    kind: 'krampus', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.15, eyeGain: 2.6, jawMax: 0.5, anchor, seatR: 1.92,
+    kind: 'krampus', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.15, eyeGain: 2.6, jawMax: 0.5, anchor, seatR: 1.92, topAbove: 0.78,
     extra(t, actor) {
       const sw = Math.sin(t * 3.1) * 0.03 * (1 + actor.tilt * 2) + actor.cur.shake * Math.sin(t * 30) * 0.1;
       bells.forEach((b, i) => { b.rotation.z = sw * (i - 1 || 0.6); });
@@ -437,7 +437,7 @@ function buildDracula() {
   anchor.position.set(0, 0.48, 0);
   head.add(anchor);
   return {
-    kind: 'dracula', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.0, eyeGain: 2.4, jawMax: 0.3, anchor,
+    kind: 'dracula', root, body, chest, head, jaw, armL, armR, eyes, eyeColor, eyeBase: 1.0, eyeGain: 2.4, jawMax: 0.3, anchor, topAbove: 0.38,
     extra(t, actor) {
       const k = 1 + actor.tilt * 1.5 + 0.2 * Math.sin(t * 2.4);
       gemMat.color.setRGB(1.8 * k, 0.1, 0.15);
@@ -635,6 +635,15 @@ export class Actor {
 
   headWorld(out) {
     return this.rig.head.getWorldPosition(out);
+  }
+
+  // where the head sits at rest, ignoring whatever the animation is doing right now
+  restHead(out) {
+    const rig = this.rig;
+    const s = rig.body.scale.x;
+    out.set(rig.head.position.x * s, this.bodyY + rig.head.position.y * s, rig.body.position.z + rig.head.position.z * s);
+    out.applyAxisAngle(UP, this.yaw);
+    return out.add(this.seatPos);
   }
 
   anchorWorld(out) {

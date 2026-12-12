@@ -12,7 +12,9 @@
   #strip button:hover { background: #33251a; }
   #stat { position: fixed; right: 8px; bottom: 8px; z-index: 5; background: rgba(0,0,0,.5); padding: 2px 6px; }
   .tag { position: fixed; transform: translate(-50%, -100%); background: rgba(0,0,0,.55); border: 1px solid #5a4630; padding: 1px 5px; pointer-events: none; z-index: 4; white-space: nowrap; }
-  body.clean #strip, body.clean #stat, body.clean .tag { display: none; }
+  body.clean #strip, body.clean #stat { display: none; }
+  .hud { position: fixed; background: rgba(40,120,255,.28); border: 1px dashed rgba(140,190,255,.9); z-index: 3; pointer-events: none; display: none; }
+  body.hud .hud { display: block; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
@@ -20,6 +22,11 @@
 <div id="wrap"><canvas id="c"></canvas></div>
 <div id="strip"></div>
 <div id="stat"></div>
+<!-- the areas the game screen covers with its own panels -->
+<div class="hud" style="left:0;top:0;width:240px;height:100px"></div>
+<div class="hud" style="right:0;top:0;width:410px;height:80px"></div>
+<div class="hud" style="left:calc(50% - 150px);top:0;width:300px;height:70px"></div>
+<div class="hud" style="left:0;right:0;bottom:0;height:190px"></div>
 <script type="module">
 import { createScene } from './js/scene/index.js';
 
@@ -73,6 +80,7 @@ const steps = {
   'Clear': () => scene.clearHand(),
   'Quality': () => { steps.q = steps.q === 'low' ? 'high' : 'low'; scene.setQuality(steps.q); },
   'Tags': () => { showTags = !showTags; },
+  'HUD zones': () => document.body.classList.toggle('hud'),
   'Auto': async () => {
     steps['Seats'](); await wait(900);
     await steps['Deal'](); await wait(1300);
@@ -118,7 +126,9 @@ function tick() {
 }
 tick();
 steps['Seats']();
-if (location.hash === '#clean') { document.body.classList.add('clean'); showTags = false; }
+if (location.hash.includes('clean')) document.body.classList.add('clean');
+if (location.hash.includes('notags')) showTags = false;
+if (location.hash.includes('hud')) document.body.classList.add('hud');
 </script>
 </body>
 </html>

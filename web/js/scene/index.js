@@ -10,9 +10,14 @@ import { buildCharacter, Actor } from './characters.js';
 import { Cards, Coins, Button, Keys, POT_POS } from './props.js';
 
 const VIEWS = {
-  hero: { pos: new THREE.Vector3(0, 1.55, 2.4), look: new THREE.Vector3(0, 1.03, -0.6), fov: 55 },
-  elf: { pos: new THREE.Vector3(0.74, 2.1, 3.05), look: new THREE.Vector3(0, 0.95, -0.6), fov: 50 },
+  hero: { pos: new THREE.Vector3(0, 1.6, 2.6), look: new THREE.Vector3(0, 1.17, -0.6), fov: 55 },
+  elf: { pos: new THREE.Vector3(0.7, 1.95, 3.2), look: new THREE.Vector3(0, 1.0, -0.6), fov: 52 },
 };
+// The game screen covers the top strip and the bottom fifth of the frame with its own panels.
+// Shots are composed for the band in between: its top edge and height as fractions of the frame.
+const BAND_TOP = 0.12;
+const BAND_H = 0.64;
+const FOCUS_FOV = 40;
 const DEFAULT_SEATS = [
   { id: 0, name: 'You', kind: 'hero' },
   { id: 1, name: 'Yeti', kind: 'yeti' },
@@ -69,7 +74,7 @@ export async function createScene(canvas, opts = {}) {
     time: 0,
     fps: 60,
   };
-  const cam = { pos: VIEWS.hero.pos.clone(), look: VIEWS.hero.look.clone(), fov: VIEWS.hero.fov };
+  const cam = { pos: VIEWS.hero.pos.clone(), look: VIEWS.hero.look.clone(), fov: VIEWS.hero.fov, snap: true };
   const rnd = mulberry(77);
   const idle = [0, 1, 2, 3].map(() => ({ until: 0, stare: false }));
   const v1 = new THREE.Vector3();
@@ -124,7 +129,9 @@ export async function createScene(canvas, opts = {}) {
       people.add(rig.root);
       S.actors[i] = actor;
     }
-    S.view = S.seats[0].kind === 'elf' ? 'elf' : 'hero';
+    const nextView = S.seats[0].kind === 'elf' ? 'elf' : 'hero';
+    if (nextView !== S.view) cam.snap = true;
+    S.view = nextView;
     S.active = -1;
     S.focus = -1;
     S.speaker = -1;
@@ -164,25 +171,40 @@ export async function createScene(canvas, opts = {}) {
     return Math.min(82, (half * 360) / Math.PI);
   }
 
+  // A close shot of one player: head and shoulders in the free band of the frame,
+  // with their hands, chips and a slice of table still in view underneath.
+  function focusShot(i, pos, look) {
+    const view = VIEWS[S.view];
+    const a = S.actors[i];
+    if (!a || i === 0) {
+      pos.copy(view.pos).lerp(view.look, 0.14);
+      look.copy(view.look);
+      return fovFor(view.fov) * 0.94;
+    }
+    a.restHead(v3);
+    const top = v3.y + (a.rig.topAbove ?? 0.45) + 0.06;
+    const H = (top - TABLE_Y) / BAND_H;
+    look.set(v3.x * 0.9, top + H * BAND_TOP - H / 2, v3.z * 0.9);
+    const D = H / (2 * Math.tan((FOCUS_FOV * Math.PI) / 360));
+    pos.copy(view.pos).sub(look);
+    pos.y *= 0.55;
+    const far = pos.length();
+    pos.multiplyScalar(Math.min(D, far) / Math.max(1e-3, far)).add(look);
+    return FOCUS_FOV;
+  }
+
   function updateCamera(t, dt) {
     const view = VIEWS[S.view];
-    v1.copy(view.pos);
-    v2.copy(view.look);
-    let fov = view.fov;
+    let fov;
     if (S.focus >= 0) {
-      if (S.focus === 0 && !S.actors[0]) {
-        v1.set(0, 1.5, 1.95);
-        v2.set(0, TABLE_Y, 0.55);
-        fov = view.fov * 0.8;
-      } else if (headPos(S.focus, v3)) {
-        v1.lerp(v3, 0.34);
-        v1.y = lerp(view.pos.y, v3.y + 0.12, 0.55);
-        v2.copy(v3);
-        v2.y -= 0.1;
-        fov = view.fov * 0.7;
-      }
+      fov = focusShot(S.focus, v1, v2);
+    } else {
+      v1.copy(view.pos);
+      v2.copy(view.look);
+      fov = fovFor(view.fov);
     }
-    const rate = 2.6;
+    const rate = cam.snap ? 1e6 : 2.6;
+    cam.snap = false;
     cam.pos.x = damp(cam.pos.x, v1.x, rate, dt);
     cam.pos.y = damp(cam.pos.y, v1.y, rate, dt);
     cam.pos.z = damp(cam.pos.z, v1.z, rate, dt);
@@ -198,7 +220,7 @@ export async function createScene(canvas, opts = {}) {
     );
     camera.lookAt(cam.look.x + wobble(t * 0.19, 45) * 0.012, cam.look.y + wobble(t * 0.27, 46) * 0.008, cam.look.z);
     camera.rotation.z += wobble(t * 0.15, 47) * 0.004 + wobble(t * 47, 48) * S.shake * 0.6;
-    camera.fov = fovFor(cam.fov);
+    camera.fov = cam.fov;
     camera.updateProjectionMatrix();
   }
 

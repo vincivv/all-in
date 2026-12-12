@@ -10,6 +10,9 @@ import secrets
 import sys
 
 STORE = os.environ["FAKE_OP_STORE"]
+import fcntl
+lock = open(STORE + ".lock", "w")          # the game runs several `op` at once; take turns
+fcntl.flock(lock, fcntl.LOCK_EX)
 state = json.load(open(STORE)) if os.path.exists(STORE) else {"vaults": {}, "argv": []}
 args = sys.argv[1:]
 state["argv"].append(args)
