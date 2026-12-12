@@ -8,6 +8,7 @@ import json
 import os
 
 import secrets
+import time
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -34,6 +35,31 @@ starting = asyncio.Lock()
 PUBLIC_TABLES = int(os.environ.get("ALLIN_PUBLIC_TABLES", "4"))
 PUBLIC_HANDS = int(os.environ.get("ALLIN_PUBLIC_HANDS", "6"))
 public_open = {"count": 0}
+
+# Tonight's board: every named night, live while it runs. In memory only, so a restart clears it.
+BOARD = {}
+
+
+def board_name(raw):
+    clean = "".join(ch if ch.isprintable() else " " for ch in str(raw or ""))
+    return " ".join(clean.split())[:16].strip()
+
+
+def board_note(night, live=True):
+    """Write this night's current coins and keys to the board (cheap: called on every event)."""
+    name = getattr(night, "board_name", "")
+    if not name:
+        return
+    try:
+        keys = night.vault.holders().get("hero", [])
+        coins = night.by_id["hero"].stack
+    except Exception:          # the board must never break a night
+        return
+    BOARD[night.table] = {"id": night.table, "name": name, "keys": list(keys), "coins": int(coins), "hand": int(night.number or 0),
+                          "hands": int(night.hands_total), "live": live, "at": time.time()}
+    if len(BOARD) > 300:
+        for old in sorted(BOARD, key=lambda table: BOARD[table]["at"])[:50]:
+            BOARD.pop(old, None)
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]", "::1", "testserver")
 
 
@@ -126,6 +152,13 @@ def status(public=False):
     }
 
 
+@app.get("/api/board")
+def board():
+    rows = sorted(BOARD.values(), key=lambda row: (-len(row["keys"]), -row["coins"], row["at"]))
+    order = list(KEYS)
+    return {"players": len(rows), "rows": [{**row, "keys": sorted(row["keys"], key=order.index)} for row in rows[:15]]}
+
+
 @app.get("/api/status")
 async def api_status():
     return status()
@@ -197,6 +230,7 @@ async def table_socket(socket: WebSocket):
     async def send(event):
         if night:      # a character's line gets a voice clip (never a line a visitor typed)
             event = voices.attach(event, night.table, night.mode)
+            board_note(night, live=event.get("type") != "night_end")
         async with lock:
             try:
                 await socket.send_json(event)
@@ -213,6 +247,7 @@ async def table_socket(socket: WebSocket):
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         if night:
+            board_note(night, live=False)
             await brain.forget(night.table)
 
     await send({"type": "hello", **status(public)})
@@ -241,6 +276,7 @@ async def table_socket(socket: WebSocket):
                                   briefing=str(message.get("briefing", ""))[:600],
                                   ask_all_in=bool(message.get("ask_all_in", True)),
                                   pace=pace, record=False, talk_gap=4.0)
+                    night.board_name = board_name(message.get("name")) or f"Guest {len(BOARD) + 1}"
                     task = asyncio.create_task(night.run())
                     continue
                 # The stage table: the vaults hold one table, so a new night from any local tab ends the one running.
@@ -258,6 +294,7 @@ async def table_socket(socket: WebSocket):
                               briefing=str(message.get("briefing", ""))[:1500],
                               ask_all_in=bool(message.get("ask_all_in", True)),
                               pace=pace)
+                night.board_name = board_name(message.get("name"))      # the stage table joins the board only when named
                 task = asyncio.create_task(night.run())
                 table["now"] = {"task": task, "send": send}
             elif message.get("type") == "status":

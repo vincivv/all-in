@@ -491,7 +491,9 @@ function startNight(seed) {
   state.lastStart = {
     type: 'start', mode: state.mode, hands: Number($('#hands').value), seed: seed || $('#seed').value.trim() || undefined,
     briefing: $('#briefing').value, ask_all_in: $('#ask-all-in').checked, pace: currentPace(),
+    name: $('#player-name').value.trim(),
   };
+  try { localStorage.setItem('allin-name', $('#player-name').value.trim()); } catch (error) { /* private mode */ }
   send(state.lastStart);
   $('#title').classList.add('hidden'); $('#end').classList.add('hidden');
 }
@@ -581,6 +583,7 @@ requestAnimationFrame(placePlates);
 tellStory().catch(() => $('#choices').classList.remove('hidden'));
 listRuns().catch(() => {});
 fitHud();
+try { $('#player-name').value = localStorage.getItem('allin-name') || ''; } catch (error) { /* private mode */ }
 // phones: the talk line sits just above your hand, whose height changes when the action buttons show
 new ResizeObserver(() => document.documentElement.style.setProperty('--seat-h', `${$('#seat').offsetHeight}px`)).observe($('#seat'));
 loadScene().then((made) => { scene = made; window.__scene = made; if (Object.keys(state.seats).length) scene.setSeats(Object.values(state.seats).map((seat) => ({ id: seat.id, name: seat.name, kind: seat.kind }))); });

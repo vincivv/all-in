@@ -148,3 +148,38 @@ function lightWordmark(canvas) {
 
 const mark = document.querySelector('.wordmark canvas');
 if (mark) lightWordmark(mark);
+
+// -- Tonight's table: poll the live board every 3 seconds ---------------------------------
+const KEY_COLOR = { sleigh: '#e0483a', naughty_list: '#e3b341', reindeer_stable: '#c07a34', wrap_line: '#4fa862', chimney_map: '#5b93e0', cookie_oven: '#e58bbd' };
+const rowsEl = document.getElementById('board-rows');
+const countEl = document.getElementById('board-count');
+let lastSeen = new Map();
+function el(tag, cls, text) { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; }
+async function pollBoard() {
+  try {
+    const response = await fetch('/api/board', { cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json();
+    const live = data.rows.filter((row) => row.live).length;
+    countEl.textContent = data.players
+      ? `${data.players} ${data.players === 1 ? 'player' : 'players'} tonight${live ? ` · ${live} at the table now` : ''}`
+      : 'Waiting for the first player.';
+    const seen = new Map();
+    rowsEl.replaceChildren(...data.rows.map((row, index) => {
+      const item = el('li');
+      const name = el('span', 'nm', row.name);
+      if (row.live) name.append(el('small', '', `hand ${row.hand}/${row.hands}`));
+      const keys = el('span', 'ks');
+      if (row.keys.length) for (const key of row.keys) { const dot = el('i'); dot.style.setProperty('--k', KEY_COLOR[key] || '#fff'); dot.title = key.replace('_', ' '); keys.append(dot); }
+      else keys.append(el('em', '', 'no keys'));
+      item.append(el('span', 'rank', String(index + 1)), name, keys, el('span', 'cn', String(row.coins)));
+      const sig = `${row.keys.length}:${row.coins}`;
+      seen.set(row.id, sig);
+      if (lastSeen.size && lastSeen.get(row.id) !== sig) item.classList.add('fresh');
+      return item;
+    }));
+    lastSeen = seen;
+  } catch (error) { /* the board is optional */ }
+}
+pollBoard();
+setInterval(pollBoard, 3000);

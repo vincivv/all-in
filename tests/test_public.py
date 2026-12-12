@@ -53,6 +53,23 @@ class Website(unittest.TestCase):
             self.assertEqual(start["vault"], "memory")
             self.assertIn("practice", start["vault_label"])
 
+    def test_a_named_visitor_shows_on_the_board(self):
+        main.BOARD.clear()
+        with self.client.websocket_connect("/ws", headers=OUTSIDE) as socket:
+            until(socket, "hello")
+            socket.send_json({"type": "start", "mode": "helper", "hands": 6, "pace": 0.3, "ask_all_in": False,
+                              "name": "  Dias \u0007 the  elf, winner of everything  "})
+            until(socket, "hand_start")
+            rows = self.client.get("/api/board").json()["rows"]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["name"], "Dias the elf, wi")       # controls dropped, spaces squeezed, 16 chars
+            self.assertEqual(rows[0]["keys"], ["cookie_oven"])
+            self.assertTrue(rows[0]["live"])
+        for _ in range(50):
+            if not self.client.get("/api/board").json()["rows"][0]["live"]:
+                break
+        self.assertFalse(self.client.get("/api/board").json()["rows"][0]["live"])
+
     def test_a_visitor_never_stops_the_stage_table(self):
         with self.client.websocket_connect("/ws") as stage:
             self.assertFalse(until(stage, "hello")["public"])
