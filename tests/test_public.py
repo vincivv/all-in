@@ -1,6 +1,7 @@
 """The public website: the landing at /, the game at /play, and practice tables for visitors from the internet."""
 import asyncio
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -65,10 +66,23 @@ class Website(unittest.TestCase):
             self.assertEqual(rows[0]["name"], "Dias the elf, wi")       # controls dropped, spaces squeezed, 16 chars
             self.assertEqual(rows[0]["keys"], ["cookie_oven"])
             self.assertTrue(rows[0]["live"])
-        for _ in range(50):
+        for _ in range(100):          # the server notices the visitor left a moment later
             if not self.client.get("/api/board").json()["rows"][0]["live"]:
                 break
+            time.sleep(0.05)
         self.assertFalse(self.client.get("/api/board").json()["rows"][0]["live"])
+
+    def test_only_the_stage_table_gets_voices(self):
+        voiced = lambda event, table="", mode="human": {**event, "voice": "/voice/test"}
+        with mock.patch.object(main.voices, "attach", side_effect=voiced):
+            with self.client.websocket_connect("/ws", headers=OUTSIDE) as visitor:
+                until(visitor, "hello")
+                visitor.send_json({"type": "start", "mode": "helper", "hands": 6, "pace": 0.3, "ask_all_in": False, "name": "V"})
+                self.assertNotIn("voice", until(visitor, "hand_start"))
+            with self.client.websocket_connect("/ws") as stage:
+                until(stage, "hello")
+                stage.send_json({"type": "start", "mode": "helper", "hands": 6, "pace": 0.3, "ask_all_in": False})
+                self.assertIn("voice", until(stage, "hand_start"))
 
     def test_a_visitor_never_stops_the_stage_table(self):
         with self.client.websocket_connect("/ws") as stage:

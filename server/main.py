@@ -228,8 +228,9 @@ async def table_socket(socket: WebSocket):
                 await old["send"]({"type": "error", "text": why})
 
     async def send(event):
-        if night:      # a character's line gets a voice clip (never a line a visitor typed)
-            event = voices.attach(event, night.table, night.mode)
+        if night:
+            if not public:     # voices only at the stage table, to save Inworld credit; never on a line a person typed
+                event = voices.attach(event, night.table, night.mode)
             board_note(night, live=event.get("type") != "night_end")
         async with lock:
             try:
