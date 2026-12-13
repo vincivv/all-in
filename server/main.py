@@ -32,7 +32,7 @@ starting = asyncio.Lock()
 # The stage table (this computer) plays with the real 1Password vaults. Anyone who comes in through
 # the public address gets a practice table of their own: an in-memory vault, a short night, their own
 # Grok agents, and a limit on how fast they can talk. They can never stop the stage table.
-PUBLIC_TABLES = int(os.environ.get("ALLIN_PUBLIC_TABLES", "4"))
+PUBLIC_TABLES = int(os.environ.get("ALLIN_PUBLIC_TABLES", "50"))
 PUBLIC_HANDS = int(os.environ.get("ALLIN_PUBLIC_HANDS", "6"))
 public_open = {"count": 0}
 
