@@ -3,6 +3,7 @@ import asyncio
 import base64
 import json
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -145,6 +146,50 @@ class Voicing(unittest.TestCase):
         self.assertIn("budget", info["status"])
         self.assertEqual(info["skipped"], 1)
         self.assertEqual(info["voices"]["dracula"], "Edward (built-in)")   # no designed voice: a built-in one
+
+    def test_out_of_credit_turns_voices_into_text_and_tries_again_later(self):
+        seen = []
+
+        async def then(voices):
+            self.use(voices)
+            first = voices.attach({"type": "say", "seat": "yeti", "text": "Yeti stays."}, "t1", "human")
+            status, _ = await fetch(voices, first)        # the browser gets an error and shows the text
+            later = voices.attach({"type": "say", "seat": "yeti", "text": "Yeti raises."}, "t1", "human")
+            paused = voices.info()["status"]
+            voices.paused_until = time.time() - 1          # five minutes pass
+            retry = voices.attach({"type": "say", "seat": "yeti", "text": "Yeti folds."}, "t1", "human")
+            await asyncio.sleep(0.05)
+            return status, later, paused, retry
+
+        status, later, paused, retry = run(started(fake_inworld(seen, speak_status=402, speak_body="out of credits")), then)
+        self.assertEqual(status, 503)
+        self.assertNotIn("voice", later)                   # paused: no waiting on Inworld, straight to text
+        self.assertIn("paused", paused)
+        self.assertIn("voice", retry)                      # one line tries Inworld again
+        self.assertEqual(len(seen), 2)
+
+    def test_three_failures_in_a_row_pause_voices(self):
+        seen = []
+
+        async def then(voices):
+            self.use(voices)
+            for text in ("One.", "Two.", "Three."):
+                await fetch(voices, voices.attach({"type": "say", "seat": "yeti", "text": text}, "t1", "human"))
+            return voices.attach({"type": "say", "seat": "yeti", "text": "Four."}, "t1", "human")
+
+        fourth = run(started(fake_inworld(seen, speak_status=400, speak_body="bad request")), then)
+        self.assertNotIn("voice", fourth)
+        self.assertEqual(len(seen), 3)
+
+    def test_a_line_that_waited_too_long_costs_nothing(self):
+        seen = []
+
+        async def then(voices):
+            with self.assertRaises(voice_module.Late):
+                await voices.synthesize("Dennis", "[calm] Too late.", made=time.time() - 60)
+
+        run(started(fake_inworld(seen)), then)
+        self.assertEqual(seen, [])
 
     def test_errors_never_repeat_the_key(self):
         seen = []

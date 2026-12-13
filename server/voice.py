@@ -10,7 +10,7 @@ game itself produced, and a line the visitor typed (the hero in "take the chair"
     INWORLD_VOICE_KRAMPUS  allin-krampus, allin-dracula and allin-ace are looked up in the workspace,
     INWORLD_VOICE_DRACULA  with built-in Inworld voices as the fallback
     INWORLD_VOICE_ACE
-    INWORLD_DAILY_CHARS    characters per day before voicing stops (default 20000)
+    INWORLD_DAILY_CHARS    characters per day before voicing stops (default 0: no cap, voice until Inworld says no)
     INWORLD_AT_ONCE        syntheses in flight at once (default 2: the free plan's concurrency)
 
     python3 -m server.voice check     # list the voices found and speak one line per character
@@ -53,6 +53,9 @@ LINE_LIMIT = 220
 CLIP_LIFE = 600          # seconds a clip is kept
 CLIP_KEEP = 200          # clips kept at most
 CLIP_WAIT = 20           # seconds a request waits for a clip still being made
+PAUSE_AFTER = 3          # Inworld failures in a row before voices pause (out of credit, rate limits, outages)
+PAUSE_FOR = 300          # seconds voices stay off before one line tries Inworld again
+TOO_LATE = 8             # seconds a line may wait for a free Inworld slot; later than that nobody hears it
 
 
 def tidy_line(text, limit=LINE_LIMIT):
@@ -85,7 +88,13 @@ def norm(name):
 
 
 class VoiceError(RuntimeError):
-    pass
+    def __init__(self, text, stop=False):
+        super().__init__(text)
+        self.stop = stop             # Inworld said no for a reason that will not pass in seconds (credit, quota)
+
+
+class Late(VoiceError):
+    """The line waited too long for a free slot: dropped without asking Inworld, so nothing is spent."""
 
 
 class Clip:
@@ -104,11 +113,14 @@ class Voices:
         self.live = False
         self.status = "voices off: no INWORLD_API_KEY set; lines are text only"
         self.model = os.environ.get("INWORLD_MODEL", "inworld-tts-2")
-        self.budget = int(os.environ.get("INWORLD_DAILY_CHARS", "20000") or 20000)
+        self.budget = int(os.environ.get("INWORLD_DAILY_CHARS", "0") or 0)
         self.at_once = max(1, int(os.environ.get("INWORLD_AT_ONCE", "2") or 2))
         self.day = datetime.date.today()
         self.chars_used = 0
         self.spoken = self.failures = self.skipped = 0
+        self.in_row = 0              # Inworld failures in a row
+        self.paused_until = 0.0      # while in the future, lines stay text only
+        self.ready_status = ""
         self.voice_ids = {}          # who -> voiceId
         self.voice_names = {}        # who -> "allin-yeti (designed)" etc., for the screen
         self.moods = OrderedDict()   # (table, seat) -> (feeling, tilt)
@@ -153,7 +165,7 @@ class Voices:
             self._choose(listed)
             self.live = True
             names = ", ".join(f"{SHORT[who]}={self.voice_names[who]}" for who in SPEAKERS)
-            self.status = f"Inworld voices on ({self.model}): {names}{why}"
+            self.status = self.ready_status = f"Inworld voices on ({self.model}): {names}{why}"
         except Exception as problem:     # a voice problem must never stop the game
             self.live = False
             self.status = f"voices off: {self._safe(problem)}"
@@ -206,7 +218,7 @@ class Voices:
         today = datetime.date.today()
         if today != self.day:
             self.day, self.chars_used = today, 0
-        if self.chars_used + cost > self.budget:
+        if self.budget and self.chars_used + cost > self.budget:
             self.skipped += 1
             self.status = (f"voices paused: today's budget of {self.budget} characters is used up; "
                            f"lines are text only until tomorrow")
@@ -237,8 +249,8 @@ class Voices:
                     self.moods[(table, seat)] = (event.get("feeling", ""), tilt)
                     self.moods.move_to_end((table, seat))
                 return event
-            if kind != "say" or not self.live:
-                return event
+            if kind != "say" or not self.live or time.time() < self.paused_until:
+                return event          # voices off or paused: the line plays as text
             seat = event.get("seat")
             if seat not in SPEAKERS or (seat == "hero" and mode != "helper"):
                 return event          # a line typed by a visitor is never voiced
@@ -263,27 +275,41 @@ class Voices:
 
     async def _make(self, clip, voice_id, spoken):
         try:
-            clip.audio, used = await self.synthesize(voice_id, spoken)
+            clip.audio, used = await self.synthesize(voice_id, spoken, made=clip.made)
             self.chars_used += used - len(spoken)       # settle the estimate with what Inworld counted
             self.spoken += 1
+            if self.in_row or self.paused_until:
+                self.status = self.ready_status or "Inworld voices on"
+            self.in_row, self.paused_until = 0, 0.0
         except asyncio.CancelledError:
             clip.failed = True
             raise
+        except Late:
+            clip.failed = True
+            self.skipped += 1
+            self.chars_used = max(0, self.chars_used - len(spoken))
         except Exception as problem:
             clip.failed = True
             self.failures += 1
+            self.in_row += 1
             self.chars_used = max(0, self.chars_used - len(spoken))
             self.status = f"last voice failed: {self._safe(problem)}"
             if "refused the key" in str(problem):
                 self.live = False
+            elif getattr(problem, "stop", False) or self.in_row >= PAUSE_AFTER:
+                self.paused_until = time.time() + PAUSE_FOR
+                self.status = (f"voices paused: Inworld stopped answering ({self._safe(problem)}); "
+                               f"lines are text only, trying again in {PAUSE_FOR // 60} minutes")
         finally:
             clip.done.set()
 
-    async def synthesize(self, voice_id, spoken):
+    async def synthesize(self, voice_id, spoken, made=None):
         """Audio bytes (MP3) and the characters Inworld counted, for one line."""
         body = {"text": spoken, "voiceId": voice_id, "modelId": self.model,
                 "audioConfig": {"audioEncoding": "MP3", "bitRate": 64000}}
         async with self.slots:
+            if made and time.time() - made > TOO_LATE:
+                raise Late("the line waited too long for a free voice slot")
             for attempt in range(2):
                 try:
                     response = await self.http.post(f"{API}/tts/v1/voice", json=body, headers=self._headers(), timeout=25)
@@ -299,7 +325,10 @@ class Voices:
                         await asyncio.sleep(0.8)
                         continue
                 if response.status_code >= 400:
-                    raise VoiceError(f"Inworld said {response.status_code}: {self._safe(response.text[:140])}")
+                    said = self._safe(response.text[:140])
+                    stop = response.status_code in (402, 429) or \
+                        re.search(r"quota|credit|exhaust|balance|billing|insufficient", said, re.I) is not None
+                    raise VoiceError(f"Inworld said {response.status_code}: {said}", stop=stop)
                 data = response.json()
                 audio = base64.b64decode(data.get("audioContent") or "")
                 if not audio:

@@ -229,8 +229,7 @@ async def table_socket(socket: WebSocket):
 
     async def send(event):
         if night:
-            if not public:     # voices only at the stage table, to save Inworld credit; never on a line a person typed
-                event = voices.attach(event, night.table, night.mode)
+            event = voices.attach(event, night.table, night.mode)   # never on a line a person typed; text if Inworld says no
             board_note(night, live=event.get("type") != "night_end")
         async with lock:
             try:

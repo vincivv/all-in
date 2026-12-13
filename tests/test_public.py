@@ -72,17 +72,13 @@ class Website(unittest.TestCase):
             time.sleep(0.05)
         self.assertFalse(self.client.get("/api/board").json()["rows"][0]["live"])
 
-    def test_only_the_stage_table_gets_voices(self):
+    def test_visitors_get_voices_too(self):
         voiced = lambda event, table="", mode="human": {**event, "voice": "/voice/test"}
         with mock.patch.object(main.voices, "attach", side_effect=voiced):
             with self.client.websocket_connect("/ws", headers=OUTSIDE) as visitor:
                 until(visitor, "hello")
                 visitor.send_json({"type": "start", "mode": "helper", "hands": 6, "pace": 0.3, "ask_all_in": False, "name": "V"})
-                self.assertNotIn("voice", until(visitor, "hand_start"))
-            with self.client.websocket_connect("/ws") as stage:
-                until(stage, "hello")
-                stage.send_json({"type": "start", "mode": "helper", "hands": 6, "pace": 0.3, "ask_all_in": False})
-                self.assertIn("voice", until(stage, "hand_start"))
+                self.assertIn("voice", until(visitor, "hand_start"))
 
     def test_a_visitor_never_stops_the_stage_table(self):
         with self.client.websocket_connect("/ws") as stage:
