@@ -8,8 +8,9 @@ import {
 
 const HALF_W = 2.7;
 const BACK_Z = -3.0;
-const FRONT_Z = 4.2;
+export const FRONT_Z = 4.2;
 const CEIL_Y = 3.0;
+export const DOOR = { w: 1.2, h: 2.25 };   // the front door, behind the camera, centred on x = 0
 
 export function createRoom(scene) {
   const g = new THREE.Group();
@@ -46,8 +47,12 @@ export function createRoom(scene) {
   left.rotation.y = Math.PI / 2;
   const right = put(new THREE.PlaneGeometry(FRONT_Z - BACK_Z, CEIL_Y), wallMat, HALF_W, CEIL_Y / 2, (FRONT_Z + BACK_Z) / 2, g, false);
   right.rotation.y = -Math.PI / 2;
-  const front = put(new THREE.PlaneGeometry(HALF_W * 2, CEIL_Y), wallMat, 0, CEIL_Y / 2, FRONT_Z, g, false);
-  front.rotation.y = Math.PI;
+  // the front wall, with the opening the intro camera walks in through
+  const sideW = HALF_W - DOOR.w / 2;
+  for (const s of [-1, 1]) {
+    put(new THREE.PlaneGeometry(sideW, CEIL_Y), wallMat, s * (HALF_W - sideW / 2), CEIL_Y / 2, FRONT_Z, g, false).rotation.y = Math.PI;
+  }
+  put(new THREE.PlaneGeometry(DOOR.w, CEIL_Y - DOOR.h), wallMat, 0, DOOR.h + (CEIL_Y - DOOR.h) / 2, FRONT_Z, g, false).rotation.y = Math.PI;
   const ceil = put(new THREE.PlaneGeometry(HALF_W * 2, FRONT_Z - BACK_Z), beamMat, 0, CEIL_Y, (FRONT_Z + BACK_Z) / 2, g, false);
   ceil.rotation.x = Math.PI / 2;
   void back;

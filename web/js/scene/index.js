@@ -5,13 +5,25 @@ import {
   TABLE_Y, SEAT_R, SEAT_DIRS, seatYaw, tablePoint, Tweens, damp, clamp, lerp, wobble, mulberry,
 } from './util.js';
 import { createPost } from './post.js';
-import { createRoom } from './room.js';
+import { createRoom, FRONT_Z } from './room.js';
+import { createExterior } from './exterior.js';
 import { buildCharacter, Actor } from './characters.js';
 import { Cards, Coins, Button, Keys, POT_POS } from './props.js';
 
 const VIEWS = {
   hero: { pos: new THREE.Vector3(0, 1.6, 2.6), look: new THREE.Vector3(0, 1.17, -0.6), fov: 55 },
   elf: { pos: new THREE.Vector3(0.72, 2.3, 3.1), look: new THREE.Vector3(0, 0.98, -0.6), fov: 52 },
+};
+// The street shot behind the title screen (a closer one for tall phone screens), and the walk in.
+const OUTSIDE = {
+  wide: { pos: new THREE.Vector3(-3.0, 2.1, 17.7), look: new THREE.Vector3(-4.96, 2.3, 7.9), fov: 50 },   // tavern to the right of the title card
+  tall: { pos: new THREE.Vector3(1.5, 1.9, 11.2), look: new THREE.Vector3(0, 2.6, 4.4), fov: 50 },
+};
+const INTRO_SECONDS = 3.8;
+const OUTSIDE_FOG = 0.03;
+const smooth = (a, b, x) => {
+  const k = clamp((x - a) / (b - a), 0, 1);
+  return k * k * (3 - 2 * k);
 };
 // The game screen lays its own panels over the top strip and the bottom of the frame.
 // Shots are composed for the band in between; these are the default panel depths in CSS px
@@ -55,6 +67,13 @@ export async function createScene(canvas, opts = {}) {
   const keys = new Keys(table, tweens);
   const people = new THREE.Group();
   scene.add(people);
+  let ext = null;   // the outside of the tavern; the game runs fine without it
+  try {
+    ext = createExterior(scene);
+  } catch (e) {
+    console.warn('[scene] exterior', e);
+  }
+  const ROOM_FOG = scene.fog.density;
 
   const activeLight = new THREE.PointLight(0xffe2b0, 0, 1.9, 1.6);
   activeLight.position.set(0, TABLE_Y + 0.6, 0);
@@ -79,6 +98,8 @@ export async function createScene(canvas, opts = {}) {
     fps: 60,
   };
   const cam = { pos: VIEWS.hero.pos.clone(), look: VIEWS.hero.look.clone(), fov: VIEWS.hero.fov, snap: true };
+  // mode: 'off' (at the table), 'outside' (title screen) or 'flying' (walking in)
+  const intro = { mode: 'off', t: 0, curve: null, end: new THREE.Vector3(), look0: new THREE.Vector3(), fov0: 50, resolve: null, promise: null, timer: 0 };
   const rnd = mulberry(77);
   const idle = [0, 1, 2, 3].map(() => ({ until: 0, stare: false }));
   const v1 = new THREE.Vector3();
@@ -241,17 +262,89 @@ export async function createScene(canvas, opts = {}) {
     return clamp((Math.atan(t) * 360) / Math.PI, 26, fovFor(view.fov));
   }
 
+  // ------------------------------------------------------------ intro: outside, then in through the door
+  function outsideShot(pos, look) {
+    const o = camera.aspect < 0.8 ? OUTSIDE.tall : OUTSIDE.wide;
+    pos.copy(o.pos);
+    look.copy(o.look);
+    pos.x += Math.sin(S.time * 0.11) * 0.3;
+    pos.y += Math.sin(S.time * 0.17) * 0.06;
+    return fovFor(o.fov);
+  }
+
+  function setOutdoors(k) {   // 1 = street lights and thin fog, 0 = indoors
+    if (ext) ext.setLevel(k);
+    if (scene.fog) scene.fog.density = lerp(ROOM_FOG, OUTSIDE_FOG, k);
+  }
+
+  function finishIntro(snap) {
+    clearTimeout(intro.timer);
+    intro.mode = 'off';
+    intro.curve = null;
+    if (ext) {
+      ext.group.visible = false;
+      ext.setDoor(0);
+    }
+    setOutdoors(0);
+    if (snap) cam.snap = true;
+    const done = intro.resolve;
+    intro.resolve = null;
+    intro.promise = null;
+    if (done) done();
+  }
+
+  function startFlight() {
+    const view = VIEWS[S.view];
+    const p0 = cam.pos.clone();
+    intro.curve = new THREE.CatmullRomCurve3([
+      p0,
+      new THREE.Vector3(lerp(p0.x, 0, 0.6), lerp(p0.y, 1.6, 0.6), 8.4),
+      new THREE.Vector3(0, 1.58, FRONT_Z + 1.8),
+      new THREE.Vector3(0, 1.56, FRONT_Z + 0.1),
+      new THREE.Vector3(lerp(0, view.pos.x, 0.3), lerp(1.56, view.pos.y, 0.3), lerp(FRONT_Z, view.pos.z, 0.55)),
+      view.pos.clone(),
+    ], false, 'centripetal');
+    intro.end.copy(view.pos);
+    intro.look0.copy(cam.look);
+    intro.fov0 = cam.fov;
+    intro.t = 0;
+    intro.mode = 'flying';
+  }
+
+  function flightShot(dt, pos, look) {
+    intro.t += dt;
+    const k = clamp(intro.t / INTRO_SECONDS, 0, 1);
+    const u = k * k * k * (k * (k * 6 - 15) + 10);
+    const view = VIEWS[S.view];
+    intro.curve.getPointAt(u, pos);
+    // the seat may have changed hands since the walk began (the elf's view sits higher)
+    pos.addScaledVector(v3.copy(view.pos).sub(intro.end), smooth(0.72, 1, k));
+    look.copy(intro.look0).lerp(view.look, smooth(0, 0.5, k));
+    if (ext) ext.setDoor(1 - Math.pow(1 - clamp((k - 0.08) / 0.4, 0, 1), 3));
+    setOutdoors(1 - smooth(0.55, 0.9, k));
+    const fov = lerp(intro.fov0, fovFor(view.fov), smooth(0.25, 1, k));
+    if (k >= 1) finishIntro(false);
+    return fov;
+  }
+
   function updateCamera(t, dt) {
     const view = VIEWS[S.view];
     let fov;
-    if (S.focus >= 0) {
+    let direct = false;
+    if (intro.mode === 'outside') {
+      fov = outsideShot(v1, v2);
+      direct = true;
+    } else if (intro.mode === 'flying' && intro.curve) {
+      fov = flightShot(dt, v1, v2);
+      direct = true;
+    } else if (S.focus >= 0) {
       fov = focusShot(S.focus, v1, v2);
     } else {
       v1.copy(view.pos);
       v2.copy(view.look);
       fov = fovFor(view.fov);
     }
-    const rate = cam.snap ? 1e6 : 2.6;
+    const rate = cam.snap || direct ? 1e6 : 2.6;
     cam.snap = false;
     cam.pos.x = damp(cam.pos.x, v1.x, rate, dt);
     cam.pos.y = damp(cam.pos.y, v1.y, rate, dt);
@@ -294,6 +387,7 @@ export async function createScene(canvas, opts = {}) {
     coins.update(t, dt);
     keys.update(t, dt);
     updateCamera(t, dt);
+    if (ext) ext.update(t, dt, camera);
     updateActiveLight(dt);
   }
 
@@ -433,6 +527,41 @@ export async function createScene(canvas, opts = {}) {
     }),
     setDawn: safe('setDawn', (t) => room.setDawn(t)),
 
+    // Park the camera outside the tavern (the title screen). Safe to call any number of times.
+    showOutside: safe('showOutside', () => {
+      if (!ext) return;
+      if (intro.mode === 'flying') finishIntro(true);
+      intro.mode = 'outside';
+      ext.group.visible = true;
+      ext.setDoor(0);
+      setOutdoors(1);
+      cam.snap = true;
+    }),
+    // Walk in through the door to the chair. Resolves when the camera is seated; resolves at
+    // once if the camera is not outside, if the user prefers reduced motion, or on any error.
+    enterTavern() {
+      if (S.disposed) return Promise.resolve();
+      try {
+        if (intro.mode === 'flying' && intro.promise) return intro.promise;
+        if (intro.mode !== 'outside') return Promise.resolve();
+        const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (still) {
+          finishIntro(true);
+          return Promise.resolve();
+        }
+        intro.promise = new Promise((resolve) => { intro.resolve = resolve; });
+        const promise = intro.promise;
+        startFlight();
+        // if frames stop (a hidden tab, a render error), sit down anyway
+        intro.timer = setTimeout(() => { if (intro.mode === 'flying') finishIntro(true); }, (INTRO_SECONDS + 2.5) * 1000);
+        return promise;
+      } catch (e) {
+        console.warn('[scene] enterTavern', e);
+        try { finishIntro(true); } catch (e2) { /* nothing left to undo */ }
+        return Promise.resolve();
+      }
+    },
+
     screenPos(id) {
       try {
         const i = idx(id);
@@ -491,6 +620,8 @@ export async function createScene(canvas, opts = {}) {
       if (S.disposed) return;
       S.disposed = true;
       cancelAnimationFrame(raf);
+      clearTimeout(intro.timer);
+      if (intro.resolve) intro.resolve();
       window.removeEventListener('resize', onWin);
       if (ro) ro.disconnect();
       try {

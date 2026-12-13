@@ -449,7 +449,7 @@ async function replay(name) {
   const mine = ++replayRun;
   sound.start();
   document.body.classList.add('replay');
-  $('#title').classList.add('hidden'); $('#end').classList.add('hidden');
+  $('#title').classList.add('hidden'); $('#end').classList.add('hidden'); flyIn();
   let last = 0;
   for (const event of run.events) {
     const gap = Math.min(6, Math.max(0, event.t - last)) * currentPace();
@@ -512,6 +512,11 @@ function needName() {      // a name is required: it goes on tonight's board
   $('#player-name').placeholder = 'type your name first';
   $('#player-name').focus();
 }
+function flyIn() {   // the camera walks in through the tavern door; name plates and bubbles wait until it sits down
+  const hide = (on) => { for (const node of [$('#plates'), $('#hero-bubble')]) if (node) node.style.visibility = on ? 'hidden' : ''; };
+  hide(true);
+  Promise.resolve(scene.enterTavern()).catch(() => {}).finally(() => hide(false));
+}
 function startNight(seed) {
   if (!$('#player-name').value.trim()) { needName(); return; }
   replayRun += 1; document.body.classList.remove('replay');
@@ -524,7 +529,7 @@ function startNight(seed) {
   };
   try { localStorage.setItem('allin-name', $('#player-name').value.trim()); } catch (error) { /* private mode */ }
   send(state.lastStart);
-  $('#title').classList.add('hidden'); $('#end').classList.add('hidden');
+  $('#title').classList.add('hidden'); $('#end').classList.add('hidden'); flyIn();
 }
 function currentPace() { const active = document.querySelector('.controls button.on[data-pace]'); return active ? Number(active.dataset.pace) : 1; }
 function act(action) {
@@ -576,7 +581,7 @@ function wire() {
   $('#board-close').addEventListener('click', closeBoard);
   $('#board-pop').addEventListener('click', (event) => { if (event.target === $('#board-pop')) closeBoard(); });
   $('#again-same').addEventListener('click', () => startNight(state.seed));
-  $('#again-new').addEventListener('click', () => { replayRun += 1; $('#end').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#title').classList.remove('hidden'); send({ type: 'status' }); listRuns().catch(() => {}); });
+  $('#again-new').addEventListener('click', () => { replayRun += 1; $('#end').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#title').classList.remove('hidden'); scene.showOutside(); send({ type: 'status' }); listRuns().catch(() => {}); });
   $('#replay').addEventListener('click', () => replay($('#runs').value));
   $('#approve').addEventListener('click', () => send({ type: 'approval', ok: true }));
   $('#deny').addEventListener('click', () => send({ type: 'approval', ok: false }));
@@ -621,4 +626,4 @@ fitHud();
 try { $('#player-name').value = localStorage.getItem('allin-name') || ''; } catch (error) { /* private mode */ }
 // phones: the talk line sits just above your hand, whose height changes when the action buttons show
 new ResizeObserver(() => document.documentElement.style.setProperty('--seat-h', `${$('#seat').offsetHeight}px`)).observe($('#seat'));
-loadScene().then((made) => { scene = made; window.__scene = made; if (Object.keys(state.seats).length) scene.setSeats(Object.values(state.seats).map((seat) => ({ id: seat.id, name: seat.name, kind: seat.kind }))); });
+loadScene().then((made) => { scene = made; window.__scene = made; if (!$('#title').classList.contains('hidden')) scene.showOutside(); if (Object.keys(state.seats).length) scene.setSeats(Object.values(state.seats).map((seat) => ({ id: seat.id, name: seat.name, kind: seat.kind }))); });
